@@ -1143,12 +1143,28 @@ def _inject_chat_blob_css() -> None:
             min-height: 0 !important;
             gap: 0.35rem !important;
         }}
+        /* The history takes whatever height the panel has left after the footer
+           (chat input / ask_user form), so a tall footer is never pushed out of
+           the overflow-hidden panel. Streamlit wraps the history in a
+           stLayoutWrapper, which must be the flex item (not the history). */
+        [data-testid="stLayoutWrapper"]:has(> [class*="st-key-chat_history"]) {{
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+        }}
         [class*="st-key-chat_history"] {{
             flex: 1 1 auto !important;
-            height: calc(100vh - 16.25rem) !important;
-            max-height: calc(100vh - 16.25rem) !important;
+            height: 100% !important;
+            max-height: 100% !important;
             min-height: 0 !important;
             overflow: auto !important;
+        }}
+        /* The ask_user question text is a direct child of the panel (above the
+           answer form). Let it shrink and scroll on short windows instead of
+           pushing the form out of the overflow-hidden panel. */
+        [class*="st-key-chat_blob"] > [data-testid="stElementContainer"] {{
+            min-height: 0 !important;
+            overflow-y: auto !important;
         }}
         [class*="st-key-chat_history"] [data-testid="stVerticalBlock"] {{
             height: auto !important;
