@@ -4,6 +4,8 @@ from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from rental_search_agent.search_regions import LOCATION_SEPARATOR
+
 # Cap so a full GTA picker selection (25 municipalities) fits.
 MAX_SEARCH_LOCATIONS = 25
 # Bound each city string so a full multi-city list cannot carry unbounded payloads.
@@ -11,14 +13,19 @@ MAX_SEARCH_LOCATION_CHARS = 200
 
 
 def normalize_search_locations(location: Union[str, list[str], None]) -> list[str]:
-    """Strip, drop blanks, and dedupe city names case-insensitively (first-seen order)."""
+    """Strip, drop blanks, and dedupe city names case-insensitively (first-seen order).
+
+    Text may hold several cities separated by ";", the form saved preferences use, because
+    the assistant may pass that text on unchanged.
+    """
     if location is None:
         return []
-    raw = [location] if isinstance(location, str) else list(location)
+    items = [location] if isinstance(location, str) else list(location)
+    raw = [part for item in items for part in str(item).split(LOCATION_SEPARATOR)]
     seen: set[str] = set()
     out: list[str] = []
     for item in raw:
-        s = str(item).strip()
+        s = item.strip()
         if not s:
             continue
         key = s.lower()
@@ -93,26 +100,18 @@ class RentalSearchFilters(BaseModel):
     @field_validator("location", mode="before")
     @classmethod
     def _normalize_location(cls, value: Any) -> Union[str, list[str]]:
-        if isinstance(value, str):
-            s = value.strip()
-            if not s:
-                raise ValueError("location must be a non-empty string or list of city names.")
-            if len(s) > MAX_SEARCH_LOCATION_CHARS:
-                raise ValueError(
-                    f"location entries must be at most {MAX_SEARCH_LOCATION_CHARS} characters."
-                )
-            return s
-        if isinstance(value, list):
-            for item in value:
-                if item is None:
-                    continue
-                if len(str(item).strip()) > MAX_SEARCH_LOCATION_CHARS:
-                    raise ValueError(
-                        f"location entries must be at most {MAX_SEARCH_LOCATION_CHARS} characters."
-                    )
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("location must be a non-empty string or list of city names.")
+        if isinstance(value, (str, list)):
+            if isinstance(value, list):
+                value = [item for item in value if item is not None]
             locs = normalize_search_locations(value)
             if not locs:
                 raise ValueError("location must contain at least one non-empty city name.")
+            if any(len(city) > MAX_SEARCH_LOCATION_CHARS for city in locs):
+                raise ValueError(
+                    f"location entries must be at most {MAX_SEARCH_LOCATION_CHARS} characters."
+                )
             if len(locs) > MAX_SEARCH_LOCATIONS:
                 raise ValueError(
                     f"location may contain at most {MAX_SEARCH_LOCATIONS} cities "
