@@ -1,16 +1,13 @@
 """Streamlit chat UI for the rental search agent. Uses run_agent_step_events from client."""
 
-import json
 import logging
 from pathlib import Path
 
 import streamlit as st
 
-from rental_search_agent.agent import current_date_context, flow_instructions
 from rental_search_agent.api_config import has_api_credentials
 from rental_search_agent.client import (
     _get_active_search_criteria_from_messages,
-    _get_master_listings_from_messages,
     _get_parsed_proximity_rules_from_messages,
     _load_env_file,
     _make_llm_client,
@@ -88,6 +85,12 @@ from rental_search_agent.streamlit_results import (
     normalize_map_label_mode,
     normalize_results_view,
     render_search_results,
+)
+from rental_search_agent.workflows.agent_results import (
+    answer_question,
+    append_user_message,
+    apply_agent_result,
+    build_system_content,
 )
 from rental_search_agent.workflows.display import listings_for_display
 from rental_search_agent.workflows.preference_search import (
@@ -933,8 +936,7 @@ def _proximity_display_chips(proximity_text: str) -> list[str]:
 
 def _build_system_content() -> str:
     """System message content: current date + flow instructions + current preferences block."""
-    prefs = st.session_state.get("user_preferences") or {k: "" for k in PREF_KEYS}
-    return current_date_context() + flow_instructions() + "\n\n" + _preferences_block(prefs)
+    return build_system_content(st.session_state.get("user_preferences") or {})
 
 
 def _sync_preferences_from_file() -> dict:
@@ -1178,36 +1180,29 @@ def _inject_offscreen_chrome() -> None:
         _inject_sidebar_restore_control()
 
 
-def _apply_listing_state(listing_state: dict | None) -> None:
-    """Copy listing_state from an agent step into session_state."""
-    if listing_state is None:
-        return
-    if listing_state.get("display_source") is not None:
-        st.session_state["display_list"] = listing_state.get("display_list", [])
-        st.session_state["display_source"] = listing_state.get("display_source")
-        st.session_state["last_sort_by"] = listing_state.get("last_sort_by")
-    if "master_list" in listing_state:
-        st.session_state["master_list"] = listing_state.get("master_list") or []
-    if "search_master" in listing_state:
-        st.session_state["search_master"] = listing_state.get("search_master") or []
-    elif not st.session_state.get("search_master"):
-        st.session_state["search_master"] = _get_master_listings_from_messages(
-            st.session_state.get("messages") or []
+def _finish_agent_step(payload: dict | None, listing_state: dict | None) -> None:
+    """Store a finished assistant turn: new results, and any question it asked."""
+    _write_search_state(
+        apply_agent_result(
+            _read_search_state(),
+            messages=st.session_state["messages"],
+            listing_state=listing_state,
+            ask_user_payload=payload,
         )
-    # Chat fill-in writes preferences.json; keep session + system prompt in sync.
-    _sync_preferences_from_file()
+    )
+    if listing_state is not None:
+        # Chat fill-in writes preferences.json; keep session + system prompt in sync.
+        _sync_preferences_from_file()
 
 
 def _run_user_prompt(client, model, prompt: str) -> None:
     """Append a user message, run one agent step, and rerun."""
     _bind_runtime()
-    st.session_state["messages"].append({"role": "user", "content": prompt})
+    _write_search_state(append_user_message(_read_search_state(), prompt))
     try:
         payload, listing_state = _run_agent_step_with_ui(client, model)
         _sync_searches_from_runtime()
-        _apply_listing_state(listing_state)
-        if payload is not None:
-            st.session_state["pending_ask"] = payload
+        _finish_agent_step(payload, listing_state)
     finally:
         panel = get_bound_search_progress_panel()
         if panel is not None:
@@ -1294,14 +1289,6 @@ def _run_agent_step_with_ui(client, model) -> tuple[dict | None, dict | None]:
     assert final_event is not None  # run_agent_step_events always ends with a "done" event
     st.session_state["messages"] = final_event["messages"]
     return final_event.get("ask_user_payload"), final_event.get("listing_state")
-
-
-def _build_answer_json(pending: dict, answer_value: str | list[str]) -> str:
-    """Build JSON string for tool result: { answer } or { selected }."""
-    if pending.get("allow_multiple"):
-        selected = answer_value if isinstance(answer_value, list) else [answer_value] if answer_value else []
-        return json.dumps({"selected": selected})
-    return json.dumps({"answer": answer_value if isinstance(answer_value, str) else str(answer_value or "")})
 
 
 def _commit_preferences(new_prefs: dict) -> None:
@@ -1611,18 +1598,7 @@ def _render_ask_form(pending: dict) -> None:
 
         submitted = st.form_submit_button("Submit")
         if submitted:
-            if allow_multiple and not isinstance(submit_val, list):
-                submit_val = [submit_val] if submit_val else []
-            answer_json = _build_answer_json(pending, submit_val)
-            messages = st.session_state["messages"]
-            messages.append({
-                "role": "tool",
-                "tool_call_id": pending["tool_call_id"],
-                "content": answer_json,
-            })
-            st.session_state["messages"] = messages
-            st.session_state["pending_ask"] = None
-
+            _write_search_state(answer_question(_read_search_state(), submit_val))
             st.session_state["_pending_agent_step"] = True
             st.rerun()
 
@@ -1686,9 +1662,7 @@ def _render_chat_panel(client, model) -> None:
             try:
                 payload, listing_state = _run_agent_step_with_ui(client, model)
                 _sync_searches_from_runtime()
-                _apply_listing_state(listing_state)
-                if payload is not None:
-                    st.session_state["pending_ask"] = payload
+                _finish_agent_step(payload, listing_state)
             finally:
                 panel = get_bound_search_progress_panel()
                 if panel is not None:
