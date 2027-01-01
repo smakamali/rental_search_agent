@@ -38,7 +38,7 @@ test.each([
 
 test("a limit does not stop a re-rank", async () => {
   const seen = await runSample(createSampleClient({ stageMs: 0 }), "sample-limit", { qualitative_preferences: "quiet" });
-  expect(seen.at(-1)).toMatchObject({ type: "finished" });
+  expect(seen).toMatchObject([{ type: "stage", stage: "rank" }, { type: "finished" }]);
 });
 
 test("there are 100 homes with their own ids", async () => {

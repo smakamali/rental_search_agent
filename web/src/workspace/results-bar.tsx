@@ -26,7 +26,7 @@ export function ResultsBar({
   return (
     <div className={stacked ? "flex items-center justify-between gap-3 laptop:flex-col laptop:items-start laptop:justify-center" : "flex items-center justify-between gap-3"}>
       <h1 className="text-lead laptop:text-price">{countLabel(homes.length, listingType)}</h1>
-      {homes.length > 1 && <Select label="Sort by" value={sort} onChange={onSort} options={options} />}
+      {homes.length > 1 && <Select label="Sort by" value={options.some((o) => o.value === sort) ? sort : "match"} onChange={onSort} options={options} />}
     </div>
   );
 }

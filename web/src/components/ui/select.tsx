@@ -10,6 +10,7 @@ export function Select<T extends string>({
   value,
   onChange,
   options,
+  placeholder,
   className,
   ...trigger
 }: {
@@ -17,6 +18,8 @@ export function Select<T extends string>({
   value: T;
   onChange: (value: T) => void;
   options: { value: T; label: string }[];
+  /** Shown while the value is "". */
+  placeholder?: string;
   className?: string;
 } & Omit<React.ComponentProps<typeof Primitive.Trigger>, "value" | "onChange">) {
   return (
@@ -29,7 +32,7 @@ export function Select<T extends string>({
         )}
         {...trigger}
       >
-        <Primitive.Value />
+        <Primitive.Value placeholder={placeholder} />
         <Primitive.Icon asChild>
           <ChevronDownIcon className="size-4 shrink-0" aria-hidden />
         </Primitive.Icon>

@@ -122,7 +122,7 @@ export function createSampleClient({ stageMs = 700 }: { stageMs?: number } = {})
       if (!before) throw new Error(`No search ${id}`);
       const fetches = before.homes === null || FETCH_FIELDS.some((key) => !same(criteria[key], before.criteria[key]));
       const failure = fetches ? FAILURES[id] : undefined;
-      for (const stage of STAGES) {
+      for (const stage of fetches ? STAGES : (["rank"] as const)) {
         yield { type: "stage", stage };
         await wait();
         if (failure?.after === stage) {
