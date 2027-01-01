@@ -370,7 +370,7 @@ class TestRunSidebarSearch:
         with (
             patch("rental_search_agent.streamlit_app.st") as mock_st,
             patch(
-                "rental_search_agent.streamlit_app.search", return_value=resp
+                "rental_search_agent.workflows.preference_search.search", return_value=resp
             ) as mock_search,
         ):
             mock_st.session_state = session
@@ -393,7 +393,7 @@ class TestRunSidebarSearch:
         session = self._session()
         with (
             patch("rental_search_agent.streamlit_app.st") as mock_st,
-            patch("rental_search_agent.streamlit_app.search") as mock_search,
+            patch("rental_search_agent.workflows.preference_search.search") as mock_search,
         ):
             mock_st.session_state = session
             _run_sidebar_search({"location": "", "min_bedrooms": "2"}, {})
@@ -405,7 +405,7 @@ class TestRunSidebarSearch:
         session = self._session()
         with (
             patch("rental_search_agent.streamlit_app.st") as mock_st,
-            patch("rental_search_agent.streamlit_app.search") as mock_search,
+            patch("rental_search_agent.workflows.preference_search.search") as mock_search,
         ):
             mock_st.session_state = session
             _run_sidebar_search({"location": "Vancouver", "min_bedrooms": ""}, {})

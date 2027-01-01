@@ -6,7 +6,6 @@ from pathlib import Path
 
 import streamlit as st
 
-from rental_search_agent.adapter import SearchBackendError, search
 from rental_search_agent.agent import current_date_context, flow_instructions
 from rental_search_agent.api_config import has_api_credentials
 from rental_search_agent.client import (
@@ -29,24 +28,6 @@ from rental_search_agent.display_format import (
     safe_http_url as _safe_http_url,
 )
 from rental_search_agent.listing_analysis import analyze_listing_against_preferences
-from rental_search_agent.logging_config import clear_run_id, log_stage, new_run_id, set_run_id
-from rental_search_agent.models import RentalSearchFilters
-from rental_search_agent.preference_apply import (
-    apply_search_preferences,
-    make_apply_tool_messages,
-    make_rental_search_tool_messages,
-    prepare_sidebar_search,
-    structural_prefs_for_rerank,
-    with_display_rank,
-)
-from rental_search_agent.search_progress import (
-    PHASE_END,
-    PHASE_SKIP,
-    PHASE_START,
-    STAGE_PREPARE,
-    STAGE_SEARCH,
-    invoke_progress,
-)
 from rental_search_agent.search_progress import PROGRESS_CSS
 from rental_search_agent.streamlit_progress import (
     SearchProgressPanel,
@@ -109,6 +90,10 @@ from rental_search_agent.streamlit_results import (
     render_search_results,
 )
 from rental_search_agent.workflows.display import listings_for_display
+from rental_search_agent.workflows.preference_search import (
+    plan_preference_search,
+    run_preference_search,
+)
 from rental_search_agent.workflows.state import SearchState
 
 logger = logging.getLogger(__name__)
@@ -1342,34 +1327,12 @@ def _commit_preferences(new_prefs: dict) -> None:
         st.session_state["messages"] = messages
 
 
-def _apply_pipeline_to_session(result, *, search_master: list[dict] | None = None) -> None:
-    """Write pipeline output into session listing state and message history."""
-    if search_master is not None:
-        st.session_state["search_master"] = search_master
-    st.session_state["display_list"] = result.listings
-    st.session_state["master_list"] = result.listings
-    st.session_state["display_source"] = result.display_source
-    st.session_state["last_sort_by"] = result.last_sort_by
-    st.session_state["apply_warnings"] = list(result.warnings or [])
-    if result.applied:
-        st.session_state["messages"] = list(st.session_state.get("messages") or []) + make_apply_tool_messages(
-            result
-        )
-
-
 def _execute_preference_search(new_prefs: dict, previous_prefs: dict) -> None:
     """Shared Search entry for the sidebar button and the landing hero action.
 
     Queues work so the main-column progress panel exists before the pipeline runs.
     """
-    request = prepare_sidebar_search(
-        new_prefs,
-        previous_prefs,
-        has_master=bool(_read_search_state().raw_listings()),
-        last_filters=get_last_rental_search_filters(
-            st.session_state.get("messages") or []
-        ),
-    )
+    request = plan_preference_search(_read_search_state(), new_prefs, previous_prefs)
     if request.kind == "error":
         st.session_state["apply_warnings"] = request.warnings
         return
@@ -1404,126 +1367,23 @@ def _run_sidebar_search(
 ) -> None:
     """Save already done. Scrape when needed, otherwise re-rank the current master list."""
     principal = _bind_runtime()
-    invoke_progress(progress, STAGE_PREPARE, PHASE_START)
+    state = _read_search_state()
     policy = CapabilityPolicy(
         principal=principal,
-        searches_used=int(st.session_state.get("anon_searches_used") or 0),
-        has_results=bool(st.session_state.get("display_list") or st.session_state.get("search_master")),
+        searches_used=state.searches_used,
+        has_results=state.has_results(),
     )
-    search_master = _read_search_state().raw_listings()
-    messages = st.session_state.get("messages") or []
-    request = prepare_sidebar_search(
+    # A click during the run stops this script, so the workflow's checkpoints are saved
+    # as they happen.
+    outcome = run_preference_search(
+        state,
         new_prefs,
         previous_prefs,
-        has_master=bool(search_master),
-        last_filters=get_last_rental_search_filters(messages),
+        policy=policy,
+        progress=progress,
+        checkpoint=_write_search_state,
     )
-    if request.kind == "error":
-        st.session_state["apply_warnings"] = request.warnings
-        logger.warning("Sidebar search rejected: %s", request.warnings)
-        invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-        return
-    if request.kind == "scrape" and not policy.can_scrape():
-        st.session_state["apply_warnings"] = [policy.scrape_denied_message()]
-        invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-        return
-    set_run_id(new_run_id())
-    try:
-        if request.kind == "scrape":
-            logger.info("Sidebar search start kind=scrape")
-            try:
-                filters = RentalSearchFilters.model_validate(request.filters)
-            except Exception as e:
-                logger.warning("Sidebar search invalid filters: %s", e, exc_info=True)
-                st.session_state["apply_warnings"] = [f"Could not build search filters: {e}"]
-                invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-                return
-            if len(filters.location_list()) > 1 and not policy.can_multi_city():
-                st.session_state["apply_warnings"] = [policy.multi_city_denied_message()]
-                invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-                return
-            invoke_progress(progress, STAGE_PREPARE, PHASE_END)
-            invoke_progress(progress, STAGE_SEARCH, PHASE_START)
-            # Charge guest credit on scrape attempt (mirrors rental_search tool).
-            used = policy.record_scrape()
-            st.session_state["anon_searches_used"] = used
-            set_runtime(
-                principal,
-                searches_used=used,
-                has_results=bool(st.session_state.get("display_list") or st.session_state.get("search_master")),
-                prefs_holder=_ensure_prefs_dict(),
-            )
-            try:
-                with log_stage(logger, "sidebar_scrape"):
-                    resp = search(filters)
-            except SearchBackendError as e:
-                logger.warning("Sidebar search backend failure: %s", e)
-                st.session_state["apply_warnings"] = [str(e)]
-                invoke_progress(progress, STAGE_SEARCH, PHASE_END, False)
-                return
-            except Exception as e:
-                logger.warning("Sidebar search failed: %s", e, exc_info=True)
-                st.session_state["apply_warnings"] = [f"Search failed: {e}"]
-                invoke_progress(progress, STAGE_SEARCH, PHASE_END, False)
-                return
-            set_runtime(
-                principal,
-                searches_used=used,
-                has_results=True,
-                prefs_holder=_ensure_prefs_dict(),
-            )
-            data = resp.model_dump()
-            listings = with_display_rank(data.get("listings") or [])
-            data["listings"] = listings
-            st.session_state["messages"] = list(messages) + make_rental_search_tool_messages(
-                request.filters or {}, data
-            )
-            effective = stored_prefs_to_effective(new_prefs)
-            result = apply_search_preferences(
-                listings, effective, progress=progress, search_stage="close"
-            )
-            if result.warnings or result.skipped:
-                logger.warning(
-                    "Sidebar scrape apply soft failures warnings=%s skipped=%s",
-                    result.warnings,
-                    result.skipped,
-                )
-            _apply_pipeline_to_session(result, search_master=listings)
-            logger.info(
-                "Sidebar search end kind=scrape total_count=%s display=%s",
-                data.get("total_count"),
-                len(result.listings or []),
-            )
-            return
-
-        logger.info("Sidebar search start kind=rerank master=%d", len(search_master))
-        invoke_progress(progress, STAGE_PREPARE, PHASE_END)
-        invoke_progress(progress, STAGE_SEARCH, PHASE_SKIP)
-        search_criteria = _get_active_search_criteria_from_messages(messages)
-        structural_prefs = structural_prefs_for_rerank(new_prefs, search_criteria)
-        score_prefs = stored_prefs_to_effective(new_prefs)
-        with log_stage(logger, "sidebar_rerank", master=len(search_master)):
-            result = apply_search_preferences(
-                search_master,
-                score_prefs,
-                structural_prefs=structural_prefs,
-                progress=progress,
-                search_stage="omit",
-            )
-        if result.warnings or result.skipped:
-            logger.warning(
-                "Sidebar rerank soft failures warnings=%s skipped=%s",
-                result.warnings,
-                result.skipped,
-            )
-        _apply_pipeline_to_session(result)
-        logger.info(
-            "Sidebar search end kind=rerank display=%s applied=%s",
-            len(result.listings or []),
-            result.applied,
-        )
-    finally:
-        clear_run_id()
+    _write_search_state(outcome.state)
 
 
 def _render_preferences_sidebar() -> None:

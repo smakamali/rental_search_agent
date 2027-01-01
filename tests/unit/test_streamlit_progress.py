@@ -42,7 +42,7 @@ class TestSharedComponent:
         chat_src = inspect.getsource(_run_agent_step_with_ui)
         execute_src = inspect.getsource(_execute_preference_search)
         assert "progress" in sidebar_src
-        assert STAGE_PREPARE in sidebar_src or "STAGE_PREPARE" in sidebar_src
+        assert "run_preference_search" in sidebar_src
         assert "bound_progress_callback" in chat_src
         assert "run_agent_step_events" in chat_src
         assert "_pending_pref_search" in execute_src
