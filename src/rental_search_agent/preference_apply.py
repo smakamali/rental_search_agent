@@ -112,6 +112,11 @@ def _pref_text(prefs: Mapping[str, Any] | None, key: str) -> str:
     return str((prefs or {}).get(key) or "").strip()
 
 
+def _has_location(prefs: Mapping[str, Any] | None) -> bool:
+    """False for blank text and for a city list with no cities in it, such as ";"."""
+    return bool(resolve_search_location_input(_pref_text(prefs, "location")))
+
+
 def scrape_prefs_changed(
     before: Mapping[str, Any] | None,
     after: Mapping[str, Any] | None,
@@ -155,7 +160,7 @@ def filters_from_sidebar_prefs(prefs: Mapping[str, Any] | None) -> dict[str, Any
 def first_search_required_warnings(prefs: Mapping[str, Any] | None) -> list[str]:
     """Validation errors when scraping with no prior master list."""
     warnings: list[str] = []
-    if not _pref_text(prefs, "location"):
+    if not _has_location(prefs):
         warnings.append("Enter a location to search.")
     if not _pref_text(prefs, "min_bedrooms"):
         warnings.append("Enter a minimum bedroom count to search.")
@@ -205,7 +210,7 @@ def prepare_sidebar_search(
     warnings: list[str] = []
     if _pref_text(previous_prefs, "min_bedrooms") and not _pref_text(new_prefs, "min_bedrooms"):
         warnings.append("Enter a minimum bedroom count to search.")
-    if _pref_text(previous_prefs, "location") and not _pref_text(new_prefs, "location"):
+    if _pref_text(previous_prefs, "location") and not _has_location(new_prefs):
         warnings.append("Enter a location to search.")
     if warnings:
         return SidebarSearchRequest(kind="error", warnings=warnings)

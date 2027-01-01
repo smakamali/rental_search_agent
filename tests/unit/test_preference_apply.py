@@ -6,6 +6,7 @@ from rental_search_agent.models import GeocodedReference, ProximityRule
 from rental_search_agent.preference_apply import (
     APPLY_TOOL_NAME,
     apply_search_preferences,
+    filters_from_sidebar_prefs,
     overlay_structural_on_search_filters,
     pipeline_needed,
     prepare_sidebar_search,
@@ -562,3 +563,38 @@ class TestMakeApplyToolMessages:
         assert msgs[0]["role"] == "assistant"
         assert msgs[0]["tool_calls"][0]["function"]["name"] == APPLY_TOOL_NAME
         assert msgs[1]["role"] == "tool"
+
+
+def test_cities_chosen_in_chat_survive_into_the_next_form_search():
+    saved = fill_empty_stored_from_chat({}, {"location": ["Vancouver, BC", "Burnaby, BC"], "min_bedrooms": 1})
+    assert filters_from_sidebar_prefs(saved)["location"] == ["Burnaby, BC", "Vancouver, BC"]
+
+
+def test_cities_searched_by_the_assistant_are_saved_as_separate_cities(tmp_path, monkeypatch):
+    """Through the real search tool, which is where the cities used to be joined with commas."""
+    from rental_search_agent import client
+    from rental_search_agent.models import RentalSearchResponse
+
+    path = tmp_path / "preferences.json"
+    monkeypatch.setattr(client, "_preferences_file", lambda: path)
+    monkeypatch.setattr(client, "search", lambda _f: RentalSearchResponse(listings=[], total_count=0))
+    client.run_tool(
+        "rental_search",
+        {"filters": {"min_bedrooms": 1, "location": ["Vancouver, BC", "Burnaby, BC"]}},
+    )
+    saved = client._load_preferences_from_file()
+    assert saved["location"] == "Burnaby, BC; Vancouver, BC"
+    assert filters_from_sidebar_prefs(saved)["location"] == ["Burnaby, BC", "Vancouver, BC"]
+
+
+def test_location_of_only_separators_counts_as_empty():
+    blank = {"location": " ; ", "min_bedrooms": "1"}
+    first = prepare_sidebar_search(blank, {}, has_master=False, last_filters=None)
+    assert (first.kind, first.warnings) == ("error", ["Enter a location to search."])
+    later = prepare_sidebar_search(
+        blank,
+        {"location": "Vancouver", "min_bedrooms": "1"},
+        has_master=True,
+        last_filters={"location": "Vancouver", "min_bedrooms": 1},
+    )
+    assert (later.kind, later.warnings) == ("error", ["Enter a location to search."])

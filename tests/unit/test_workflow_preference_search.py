@@ -12,6 +12,7 @@ from rental_search_agent.auth_principal import Principal
 from rental_search_agent.capability_policy import CapabilityPolicy
 from rental_search_agent.models import RentalSearchResponse
 from rental_search_agent.search_progress import PHASE_END, STAGE_PREPARE
+from rental_search_agent.search_regions import format_search_locations
 from rental_search_agent.session_runtime import (
     clear_runtime,
     get_runtime_principal,
@@ -142,3 +143,12 @@ def test_interrupted_second_search_recovers_the_new_homes_not_the_old():
         again = run(saved[-1], burnaby, previous=burnaby)
     search.assert_not_called()
     assert (again.kind, len(again.state.display_list)) == ("rerank", 3)
+
+
+def test_too_many_cities_is_rejected_before_fetching():
+    many = format_search_locations(f"City {i}, BC" for i in range(26))
+    with patch(MODULE + "search") as search:
+        out = run(prefs={**PREFS, "location": many})
+    search.assert_not_called()
+    assert out.status == "rejected"
+    assert "at most 25 cities" in out.state.warnings[0]

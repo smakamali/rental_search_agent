@@ -1194,9 +1194,7 @@ def run_tool(
             set_searches_used(used)
             # Fill empty stored Search Preferences from chat filters (never overwrite non-empty).
             try:
-                dumped = f.model_dump(exclude_none=True)
-                dumped["location"] = f.location_display()
-                _persist_fill_in_from_chat(dumped)
+                _persist_fill_in_from_chat(f.model_dump(exclude_none=True))
             except Exception:
                 logger.debug("rental_search preference fill-in failed", exc_info=True)
             try:

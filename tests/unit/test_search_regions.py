@@ -11,6 +11,7 @@ from rental_search_agent.search_regions import (
     expand_search_region,
     known_region_names,
     lookup_region,
+    format_search_locations,
     resolve_search_location_input,
     unique_search_locations,
 )
@@ -162,3 +163,19 @@ class TestResolveSearchLocationInput:
         assert region is not None
         expected = unique_search_locations(region.cities)
         assert resolve_search_location_input("Greater Vancouver") == expected
+
+
+def test_format_drops_blanks_and_repeats_and_ignores_order():
+    a = format_search_locations(["Vancouver, BC", " ", "Burnaby, BC", "vancouver, bc"])
+    assert a == format_search_locations(["Burnaby, BC", "Vancouver, BC"]) == "Burnaby, BC; Vancouver, BC"
+
+
+def test_resolve_city_list():
+    assert resolve_search_location_input("Burnaby, BC; ; Vancouver, BC") == ["Burnaby, BC", "Vancouver, BC"]
+    assert resolve_search_location_input("Vancouver, BC;") == "Vancouver, BC"
+    assert resolve_search_location_input(" ; ") == ""
+
+
+def test_resolve_list_containing_a_metro():
+    out = resolve_search_location_input("Metro Vancouver; Burnaby, BC; Victoria, BC")
+    assert out.count("Burnaby, BC") == 1 and out[-1] == "Victoria, BC" and len(out) > 3

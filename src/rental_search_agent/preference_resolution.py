@@ -12,6 +12,7 @@ from rental_search_agent.preferred_directions import (
     parse_preferred_directions,
     serialize_preferred_directions,
 )
+from rental_search_agent.search_regions import format_search_locations
 
 logger = logging.getLogger(__name__)
 
@@ -249,7 +250,7 @@ def chat_criteria_to_partial(chat: Mapping[str, Any] | None) -> dict[str, Any]:
         if text_key in chat and chat.get(text_key) is not None:
             raw = chat.get(text_key)
             if text_key == "location" and isinstance(raw, list):
-                s = ", ".join(str(x).strip() for x in raw if x and str(x).strip())
+                s = format_search_locations(raw)
             else:
                 s = str(raw or "").strip()
             if s:
