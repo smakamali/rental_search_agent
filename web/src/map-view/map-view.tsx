@@ -23,7 +23,7 @@ export function MapView({
   /** In the order they are sorted. */
   homes: Home[];
   listingType: ListingType;
-  map: Omit<React.ComponentProps<typeof HomeMap>, "homes" | "listingType" | "selectedId" | "inset" | "className">;
+  map: Omit<React.ComponentProps<typeof HomeMap>, "homes" | "listingType" | "selectedId" | "coveredLeft" | "className">;
   bar: React.ReactNode;
   selectedId: string | null;
   onPick: (id: string) => void;
@@ -33,15 +33,15 @@ export function MapView({
   const laptop = useIsLaptop();
   const selected = homes.find((home) => home.id === selectedId);
   return (
-    <div className="flex min-h-0 flex-1 flex-col laptop:gap-3">
-      <div className="relative min-h-0 flex-1">
+    <div className="flex min-h-fit flex-1 flex-col laptop:gap-3">
+      <div className="relative min-h-60 flex-1 laptop:min-h-80">
         <HomeMap
           {...map}
           homes={homes}
           listingType={listingType}
           selectedId={selectedId}
-          inset={laptop && selected && !details.openId ? CARD_WIDTH : 0}
-          className="h-full border-y laptop:rounded-panel laptop:border"
+          coveredLeft={laptop && selected && !details.openId ? CARD_WIDTH : 0}
+          className="absolute inset-0 border-y laptop:rounded-panel laptop:border"
         />
         {selected && (
           <SelectedCard home={selected} hidden={details.openId !== null}>

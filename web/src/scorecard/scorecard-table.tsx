@@ -9,6 +9,7 @@ import { Photo } from "@/components/photo";
 import { criterion, criterionCell, scorecardColumns } from "@/lib/criteria";
 import { opens } from "@/details/use-details";
 import { addressParts, priceWord } from "@/lib/format";
+import { scrollToShow } from "@/lib/scroll-to";
 import { MatchCell, PriceCell, SizeCell } from "./cells";
 
 const features = tableFeatures({});
@@ -74,11 +75,11 @@ export function ScorecardTable({ homes, listingType, selectedId, onPick, onHover
   // A home picked on the map may be far down the table.
   const body = useRef<HTMLTableSectionElement>(null);
   useEffect(() => {
-    body.current?.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    scrollToShow(body.current?.querySelector("[aria-current=true]"));
   }, [selectedId]);
 
   return (
-    <div role="region" aria-label="Homes compared" tabIndex={0} className="scroll-quiet min-h-0 flex-1 scroll-pt-14 scroll-pb-4 overflow-auto rounded-small">
+    <div role="region" aria-label="Homes compared" tabIndex={0} className="scroll-quiet h-0 min-h-80 grow scroll-pt-14 scroll-pb-4 overflow-auto rounded-small">
       <table className="w-full border-separate border-spacing-0 text-left">
         <thead>
           {table.getHeaderGroups().map((group) => (

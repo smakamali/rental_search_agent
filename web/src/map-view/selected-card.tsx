@@ -14,7 +14,7 @@ export function SelectedCard({ home, hidden, children }: { home: Home; hidden: b
       aria-label="Selected home"
       style={{ width: CARD_WIDTH }}
       className={cn(
-        "absolute -bottom-px -left-px z-30 hidden gap-1.5 rounded-tr-panel border-t border-r bg-white pt-4 pr-6 pb-1",
+        "scroll-quiet absolute -bottom-px -left-px z-30 hidden grid-cols-[minmax(0,1fr)] gap-1.5 rounded-tr-panel border-t border-r bg-white pt-4 pr-6 pb-1 max-h-full overflow-y-auto",
         !hidden && "laptop:grid",
       )}
     >
@@ -29,7 +29,7 @@ export function SelectedCard({ home, hidden, children }: { home: Home; hidden: b
           </li>
         ))}
       </ul>
-      <div className="mt-1.5 flex items-center justify-between gap-4">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-4">
         <p>
           <span className="block text-price font-extrabold">
             {money(home.price)}

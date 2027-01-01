@@ -25,10 +25,12 @@ export function DetailsPanel({ home, onClose }: { home: Home | undefined; onClos
   }, [onClose]);
 
   return (
+    // Laid over a space of its own, so that a long listing scrolls instead of stretching the page.
+    <div className="laptop:relative laptop:w-[390px] laptop:shrink-0">
     <section
       ref={panel}
       aria-label="Listing details"
-      className="scroll-quiet fixed inset-0 z-40 overflow-y-auto bg-white px-4 pb-8 laptop:static laptop:w-[390px] laptop:shrink-0 laptop:rounded-panel laptop:border laptop:pb-6"
+      className="scroll-quiet fixed inset-0 z-40 overflow-y-auto bg-white px-4 pb-8 laptop:absolute laptop:rounded-panel laptop:border laptop:pb-6"
     >
       <div className="sticky top-0 z-10 -mx-4 flex bg-white px-2 py-1.5 laptop:justify-end">
         <Button look="quiet" aria-label="Close details" onClick={onClose} className="px-3">
@@ -48,5 +50,6 @@ export function DetailsPanel({ home, onClose }: { home: Home | undefined; onClos
         </div>
       )}
     </section>
+    </div>
   );
 }

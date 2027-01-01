@@ -1,4 +1,4 @@
-import { expect, pinLabels, test } from "./fixtures";
+import { coveredPins, expect, pinLabels, test } from "./fixtures";
 
 test("pins change label and are remembered", async ({ page }) => {
   await page.goto("/search/sample-buy");
@@ -30,12 +30,5 @@ test("arrow keys move between pins in rank order", async ({ page }) => {
 test("nothing on the map covers a pin", async ({ page }) => {
   await page.goto("/search/sample-rent");
   await expect(page.getByRole("button", { name: /^Number 1,/ })).toBeVisible();
-  const covered = await page.getByRole("button", { name: /^Number \d+,/ }).evaluateAll((pins) =>
-    pins.flatMap((pin) => {
-      const { x, y, width, height } = pin.getBoundingClientRect();
-      const top = document.elementFromPoint(x + width / 2, y + height / 2);
-      return top && pin.contains(top) ? [] : [pin.getAttribute("aria-label")];
-    }),
-  );
-  expect(covered).toEqual([]);
+  expect(await coveredPins(page.getByRole("button", { name: /^Number \d+,/ }))).toEqual([]);
 });

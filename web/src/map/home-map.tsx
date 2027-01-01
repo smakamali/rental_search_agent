@@ -2,9 +2,9 @@
 
 import { cn } from "cn";
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Home, ListingType } from "@/api/types";
-import { Segmented } from "@/components/ui/toggle-group";
+import { Segmented } from "@/components/ui/segmented";
 import { priceWord } from "@/lib/format";
 import type { PinLabel } from "@/lib/workspace-state";
 import { SimpleMap } from "./simple-map";
@@ -18,24 +18,41 @@ export interface MapProps {
   selectedId: string | null;
   hotId: string | null;
   onSelect: (id: string) => void;
-  /** Pixels at the left that something else covers. */
-  inset?: number;
+}
+
+/** Pixels at the edges that lie under something else, where no pin should be. */
+export interface Covered {
+  left: number;
+  top: number;
 }
 
 export function HomeMap({
   listingType,
   onLabel,
+  coveredLeft = 0,
   className,
   ...props
-}: MapProps & { listingType: ListingType; onLabel: (label: PinLabel) => void; className?: string }) {
+}: MapProps & { listingType: ListingType; onLabel: (label: PinLabel) => void; coveredLeft?: number; className?: string }) {
   const [failed, setFailed] = useState(false);
   const onFail = useCallback(() => setFailed(true), []);
+  const controls = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(0);
+  useEffect(() => {
+    const { current } = controls;
+    const observer = new ResizeObserver(() => setTop(current!.offsetTop + current!.offsetHeight));
+    observer.observe(current!);
+    return () => observer.disconnect();
+  }, []);
+  const covered = useMemo(() => ({ left: coveredLeft, top }), [coveredLeft, top]);
   const mapped = props.homes.filter((home) => home.latitude !== null && home.longitude !== null).length;
-  const note = failed ? "The map could not load. Showing a simplified one." : KEY ? null : "Simplified map";
+  const notes = [
+    mapped < props.homes.length && `${mapped} of ${props.homes.length} on map`,
+    failed ? "The map could not load, so this is a simplified one" : !KEY && "Simplified map",
+  ].filter(Boolean);
   return (
     <section aria-label="Map" className={cn("relative isolate overflow-hidden bg-land", className)}>
-      {KEY && !failed ? <GoogleMap apiKey={KEY} onFail={onFail} {...props} /> : <SimpleMap {...props} />}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-col items-end gap-2">
+      {KEY && !failed ? <GoogleMap apiKey={KEY} onFail={onFail} covered={covered} {...props} /> : <SimpleMap covered={covered} {...props} />}
+      <div ref={controls} className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-col items-end gap-2">
         <Segmented
           label="Pin labels"
           value={props.label}
@@ -47,13 +64,8 @@ export function HomeMap({
             { value: "match", label: "Match score" },
           ]}
         />
-        {mapped < props.homes.length && (
-          <p className="rounded-small bg-white px-2 py-0.5 text-small">
-            {mapped} of {props.homes.length} on map
-          </p>
-        )}
+        {notes.length > 0 && <p className="rounded-small bg-white px-2 py-0.5 text-small">{notes.join(". ")}</p>}
       </div>
-      {note && <p className="absolute right-3 bottom-3 z-30 rounded-small bg-white px-2 py-0.5 text-note text-soft">{note}</p>}
     </section>
   );
 }

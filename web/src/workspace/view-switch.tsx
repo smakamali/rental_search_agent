@@ -1,6 +1,6 @@
 "use client";
 
-import { Segmented } from "@/components/ui/toggle-group";
+import { Segmented } from "@/components/ui/segmented";
 import type { View } from "@/lib/workspace-state";
 
 export function ViewSwitch({ view, onView, className }: { view: View; onView: (view: View) => void; className?: string }) {

@@ -20,8 +20,8 @@ export const pinName = (home: Home): string =>
     home.match_pct === null ? "no match score" : `${home.match_pct}% match`,
   ].join(", ");
 
-/** Room kept around the homes. More at the top, where the map's controls are. */
-export const MAP_MARGIN = { top: 124, right: 48, bottom: 56, left: 48 };
+/** Room kept around the homes, besides what lies over the map's edges. */
+export const MAP_MARGIN = { top: 32, right: 48, bottom: 48, left: 48 };
 
 export const pinWidth = (text: string): number => Math.max(PIN_HEIGHT, Math.round(18 + text.length * 9.5));
 

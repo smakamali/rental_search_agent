@@ -5,6 +5,7 @@ import type { Home } from "@/api/types";
 import { Photo } from "@/components/photo";
 import { opens } from "@/details/use-details";
 import { addressParts, formatPinPrice } from "@/lib/format";
+import { scrollToShow } from "@/lib/scroll-to";
 import { useIsLaptop } from "@/lib/use-is-laptop";
 
 export function PhotoStrip({
@@ -22,8 +23,7 @@ export function PhotoStrip({
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     // A phone strip snaps to the start of a home, so "nearest" could leave the chosen one cut off.
-    const inline = laptop ? "nearest" : "start";
-    list.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline, behavior: "smooth" });
+    scrollToShow(list.current?.querySelector("[aria-pressed=true]"), laptop ? "nearest" : "start");
   }, [selectedId, laptop]);
 
   return (

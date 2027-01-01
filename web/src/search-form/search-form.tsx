@@ -8,7 +8,7 @@ import type { Criteria } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Segmented } from "@/components/ui/toggle-group";
+import { Segmented } from "@/components/ui/segmented";
 import { bedroomsLabel, changeType, citiesLabel, type Draft, draftProblems, editDraft, plannedAction, type Problem, summarize } from "@/lib/draft";
 import { priceWord } from "@/lib/format";
 import { CityPicker } from "./city-picker";

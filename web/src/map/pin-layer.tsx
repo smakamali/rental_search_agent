@@ -11,7 +11,10 @@ export interface Point {
   y: number;
 }
 
-/** Pins over either map. `points` says where each home is, in pixels. */
+/**
+ * Pins over either map. They are a fixed size, text included, because they are drawn to the scale of the map. Zooming
+ * the page enlarges both. `points` says where each home is, in pixels.
+ */
 export function PinLayer({
   homes,
   points,
@@ -73,12 +76,12 @@ export function PinLayer({
         style={{ left: pin.x, top: pin.y, width: isLabel ? pinWidth(text) : DOT_SIZE, height: isLabel ? PIN_HEIGHT : DOT_SIZE }}
         className={cn(
           "absolute grid -translate-1/2 place-items-center rounded-full",
-          isLabel ? "z-10 border-2 border-white bg-ink text-base font-bold text-white shadow-md hover:bg-ink-hover" : "z-0 hover:z-20",
+          isLabel ? "z-10 border-2 border-white bg-ink text-[16px] leading-none font-bold text-white shadow-md hover:bg-ink-hover" : "z-0 hover:z-20",
           selected && "z-20 scale-115 bg-accent ring-3 ring-accent/35 hover:bg-accent",
           hot && !selected && "z-20 ring-3 ring-accent",
         )}
       >
-        {isLabel ? text : <span className="size-3.5 rounded-full border-2 border-white bg-ink shadow" />}
+        {isLabel ? text : <span className="size-[14px] rounded-full border-2 border-white bg-ink shadow" />}
       </button>
     );
   });

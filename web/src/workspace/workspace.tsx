@@ -89,7 +89,7 @@ function OpenSearch({ search, view, pinLabel }: { search: SearchView } & Remembe
   const hasNotes = run.stage !== null || run.failure !== null || search.warnings.length > 0;
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col overflow-y-auto [&>*]:shrink-0">
       <Header inert={covered}>
         <ViewSwitch view={state.view} onView={setView} className="max-laptop:hidden" />
       </Header>
@@ -107,8 +107,8 @@ function OpenSearch({ search, view, pinLabel }: { search: SearchView } & Remembe
           }}
         />
       </div>
-      <div className="flex min-h-0 flex-1 laptop:gap-4 laptop:px-6 laptop:pb-3">
-        <main ref={main} tabIndex={-1} inert={covered} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 focus-visible:outline-none">
+      <div className="flex min-h-fit flex-1 laptop:gap-4 laptop:px-6 laptop:pb-3">
+        <main ref={main} tabIndex={-1} inert={covered} className="flex min-w-0 flex-1 flex-col gap-2 focus-visible:outline-none">
           <p role="status" className="sr-only">
             {run.news}
           </p>
@@ -135,7 +135,7 @@ function OpenSearch({ search, view, pinLabel }: { search: SearchView } & Remembe
         </main>
         {homes && openId !== null && <DetailsPanel home={homes.find((home) => home.id === openId)} onClose={details.close} />}
       </div>
-      <div inert={covered} className="flex border-t px-4 py-2 laptop:hidden">
+      <div inert={covered} className="sticky bottom-0 z-30 flex border-t bg-white px-4 py-2 laptop:hidden">
         <ViewSwitch view={state.view} onView={setView} className="flex-1" />
       </div>
     </div>

@@ -12,7 +12,7 @@ import type { ScorecardListProps } from "./scorecard-table";
 export function ScorecardBlocks({ homes, onPick }: Pick<ScorecardListProps, "homes" | "onPick">) {
   const columns = scorecardColumns(homes);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto border-t px-4">
+    <div className="h-0 min-h-80 grow overflow-y-auto border-t px-4">
       {homes.map((home) => {
         const { street, locality } = addressParts(home);
         return (

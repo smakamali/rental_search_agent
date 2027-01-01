@@ -4,7 +4,7 @@ import { APILoadingStatus, APIProvider, Map as GoogleBaseMap, useApiLoadingStatu
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MAP_MARGIN } from "@/lib/pins";
-import type { MapProps } from "./home-map";
+import type { Covered, MapProps } from "./home-map";
 import { type Point, PinLayer } from "./pin-layer";
 
 // Graphite, as an embedded style. Do not add a map ID: Google advises against using both, and
@@ -21,7 +21,7 @@ const STYLES: google.maps.MapTypeStyle[] = [
   { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }, { color: "#e6ece4" }] },
 ];
 
-export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { apiKey: string; onFail: () => void }) {
+export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { covered: Covered; apiKey: string; onFail: () => void }) {
   return (
     <APIProvider apiKey={apiKey} onError={onFail}>
       <FailureWatch onFail={onFail} />
@@ -51,7 +51,7 @@ function FailureWatch({ onFail }: { onFail: () => void }) {
   return null;
 }
 
-function Pins({ homes, inset = 0, selectedId, ...pins }: MapProps) {
+function Pins({ homes, covered, selectedId, ...pins }: MapProps & { covered: Covered }) {
   const map = useMap();
   const [pane, setPane] = useState<HTMLElement | null>(null);
   const [points, setPoints] = useState<Map<string, Point>>(new Map());
@@ -88,7 +88,7 @@ function Pins({ homes, inset = 0, selectedId, ...pins }: MapProps) {
     for (const { latitude, longitude } of homes) if (latitude !== null && longitude !== null) bounds.extend({ lat: latitude, lng: longitude });
     const show = () => {
       if (bounds.isEmpty() || moved.current) return;
-      map.fitBounds(bounds, { ...MAP_MARGIN, left: MAP_MARGIN.left + inset });
+      map.fitBounds(bounds, { ...MAP_MARGIN, left: MAP_MARGIN.left + covered.left, top: MAP_MARGIN.top + covered.top });
     };
     moved.current = false;
     show();
@@ -99,7 +99,7 @@ function Pins({ homes, inset = 0, selectedId, ...pins }: MapProps) {
       drag.remove();
       observer.disconnect();
     };
-  }, [map, homes, inset]);
+  }, [map, homes, covered]);
 
   useEffect(() => {
     const home = homes.find(({ id }) => id === selectedId);

@@ -103,6 +103,10 @@ Conversation tool-result messages are the durable source for reconstructing list
 | `calendar_service.py` / `viewing_plan.py` | Google Calendar + geo-clustered viewing plans (MCP / disabled in chat) |
 | `logging_config.py` | Levels, optional file log, run ids, `log_stage` |
 
+### Web app (`web/`)
+
+The Next.js app that will replace Streamlit. Its screens ask only `src/api/client.ts` for homes, which today come from made-up samples in `src/sample/`. `scripts/build_web_samples.py` writes those with the real scoring code. It calls nothing in Python yet.
+
 ## Design choices
 
 1. **LLM orchestrates; code owns cost** — After `rental_search`, preference apply runs filter → proximity → score in-process so Maps and ranking are not left to fragile multi-step tool guessing.

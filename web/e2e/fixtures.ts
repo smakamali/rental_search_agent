@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export { expect, test } from "@playwright/test";
 
@@ -17,3 +17,14 @@ export async function openForm(page: Page) {
   await page.getByRole("heading", { level: 1 }).waitFor({ state: "attached" });
   if ((page.viewportSize()?.width ?? 0) < 760) await summary.click();
 }
+
+/** Names of the pins that something else on the page lies over. */
+export const coveredPins = (pins: Locator) =>
+  pins.evaluateAll((all) =>
+    all.flatMap((pin) => {
+      pin.scrollIntoView({ block: "center" });
+      const { x, y, width, height } = pin.getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      return top && pin.contains(top) ? [] : [pin.getAttribute("aria-label")];
+    }),
+  );

@@ -18,7 +18,7 @@ export function CriterionMark({ tone }: { tone: Tone }) {
 export function CriterionText({ cell, className }: { cell: Cell; className?: string }) {
   const color = { met: "", close: "", missed: "text-unmet", unstated: "text-soft" }[cell.tone];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 font-medium", color, className)}>
+    <span className={cn("flex items-center gap-1.5 font-medium", color, className)}>
       <CriterionMark tone={cell.tone} />
       <span>{cell.text}</span>
     </span>

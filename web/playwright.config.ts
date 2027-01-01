@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3101;
+const phone = { ...devices["Pixel 7"], channel: "chrome" };
 
 export default defineConfig({
   testDir: "e2e",
@@ -9,8 +10,10 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL: `http://localhost:${PORT}`, channel: "chrome" },
   projects: [
-    { name: "laptop", use: { viewport: { width: 1440, height: 900 } } },
-    { name: "phone", use: { ...devices["Pixel 7"], channel: "chrome" } },
+    { name: "laptop", testIgnore: "speed.spec.ts", use: { viewport: { width: 1440, height: 900 } } },
+    { name: "phone", testIgnore: "speed.spec.ts", use: phone },
+    // Alone and last, so that other tests do not slow what it measures. To run only this: --project=speed --no-deps
+    { name: "speed", testMatch: "speed.spec.ts", use: phone, fullyParallel: false, dependencies: ["laptop", "phone"] },
   ],
   webServer: {
     command: `npm run build && npx next start -p ${PORT}`,
