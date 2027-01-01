@@ -11,7 +11,7 @@ import { photoUrl } from "@/lib/safe-url";
  * Decorative: whatever holds it names the home. `unoptimized` because resizing would keep
  * copies of listing photos on our server.
  */
-export function Photo({ home, className }: { home: Home; className?: string }) {
+export function Photo({ home, compact = false, className }: { home: Home; compact?: boolean; className?: string }) {
   const src = photoUrl(home.photo_url);
   const [broken, setBroken] = useState<string | null>(null);
   return (
@@ -21,7 +21,7 @@ export function Photo({ home, className }: { home: Home; className?: string }) {
       ) : (
         <span className="absolute inset-0 grid place-content-center justify-items-center gap-1 text-note font-medium text-soft">
           <HouseIcon className="size-5" strokeWidth={1.75} />
-          No photo
+          {!compact && "No photo"}
         </span>
       )}
     </span>

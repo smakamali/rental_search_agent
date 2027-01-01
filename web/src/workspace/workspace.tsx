@@ -6,9 +6,11 @@ import { useSearchClient } from "@/api/client";
 import { sortHomes } from "@/lib/sort";
 import { COOKIES, type PinLabel, type View, workspaceReducer } from "@/lib/workspace-state";
 import { MapView } from "@/map-view/map-view";
+import { Scorecard } from "@/scorecard/scorecard";
 import { Header } from "./header";
 import { ResultsBar } from "./results-bar";
 import { FirstUse, Loading, NoResults, SearchNotFound, Warnings } from "./states";
+import { ViewSwitch } from "./view-switch";
 
 const remember = (name: string, value: string) => {
   document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
@@ -27,6 +29,10 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
 
   const select = useCallback((homeId: string) => dispatch({ type: "select", id: homeId }), []);
   const hover = useCallback((homeId: string | null) => dispatch({ type: "hover", id: homeId }), []);
+  const setView = useCallback((next: View) => {
+    remember(COOKIES.view, next);
+    dispatch({ type: "setView", view: next });
+  }, []);
   const setPinLabel = useCallback((next: PinLabel) => {
     remember(COOKIES.pinLabel, next);
     dispatch({ type: "setPinLabel", pinLabel: next });
@@ -36,12 +42,23 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
   if (search === null) return <SearchNotFound />;
   const type = search.criteria.listing_type;
   const bar = homes && (
-    <ResultsBar homes={homes} listingType={type} sort={state.sort} onSort={(sort) => dispatch({ type: "setSort", sort })} stacked />
+    <ResultsBar homes={homes} listingType={type} sort={state.sort} onSort={(sort) => dispatch({ type: "setSort", sort })} stacked={state.view === "map"} />
   );
+  const shared = homes && {
+    homes: sorted,
+    listingType: type,
+    map: { label: state.pinLabel, onLabel: setPinLabel, hotId: state.hotId, onSelect: select },
+    bar,
+    selectedId: state.selectedId,
+    onPick: select,
+    onHover: hover,
+  };
 
   return (
     <div className="flex h-dvh flex-col">
-      <Header />
+      <Header>
+        <ViewSwitch view={state.view} onView={setView} className="max-laptop:hidden" />
+      </Header>
       <main className="flex min-h-0 flex-1 flex-col gap-3 laptop:px-6 laptop:pb-3">
         {search.warnings.length > 0 && (
           <div className="px-4 laptop:px-0">
@@ -60,18 +77,11 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
             <NoResults />
           </>
         )}
-        {homes && homes.length > 0 && (
-          <MapView
-            homes={sorted}
-            listingType={type}
-            map={{ label: state.pinLabel, onLabel: setPinLabel, hotId: state.hotId, onSelect: select }}
-            bar={bar}
-            selectedId={state.selectedId}
-            onPick={select}
-            onHover={hover}
-          />
-        )}
+        {shared && homes.length > 0 && (state.view === "map" ? <MapView {...shared} /> : <Scorecard {...shared} />)}
       </main>
+      <div className="flex border-t px-4 py-2 laptop:hidden">
+        <ViewSwitch view={state.view} onView={setView} className="flex-1" />
+      </div>
     </div>
   );
 }
