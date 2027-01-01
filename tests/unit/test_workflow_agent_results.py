@@ -68,3 +68,14 @@ def test_new_results_replace_the_old_ones_even_when_empty():
     out = apply_agent_result(OLD, messages=[], listing_state=new, ask_user_payload=ASK)
     assert (out.display_list, out.master_list, out.search_master) == ([], [], [{"id": "n"}])
     assert (out.display_source, out.last_sort_by, out.pending_ask) == ("filter", None, ASK)
+
+
+def test_new_homes_remember_the_preferences_saved_at_the_time():
+    prefs = {"location": "Burnaby", "min_bedrooms": "1", "name": "Ada"}
+    new = {"display_source": "search", "display_list": [{"id": "n"}], "search_master": [{"id": "n"}]}
+    out = apply_agent_result(OLD, messages=[], listing_state=new, ask_user_payload=None, saved_prefs=prefs)
+    assert out.fetched_prefs["location"] == "Burnaby"
+    assert "name" not in out.fetched_prefs
+    kept = {**new, "search_master": OLD.search_master}
+    out = apply_agent_result(OLD, messages=[], listing_state=kept, ask_user_payload=None, saved_prefs=prefs)
+    assert out.fetched_prefs is None

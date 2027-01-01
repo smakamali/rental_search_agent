@@ -152,3 +152,17 @@ def test_too_many_cities_is_rejected_before_fetching():
     search.assert_not_called()
     assert out.status == "rejected"
     assert "at most 25 cities" in out.state.warnings[0]
+
+
+def test_every_change_since_the_last_fetch_is_searched_for():
+    """A change made in a failed search must still be there when a later one succeeds."""
+    with patch(MODULE + "search", return_value=found()) as search:
+        first = run().state
+        search.side_effect = RuntimeError("boom")
+        cheaper = {**PREFS, "budget_max": "2000"}
+        failed = run(first, cheaper, previous=PREFS).state
+        search.side_effect = None
+        bigger = {**cheaper, "min_bedrooms": "2"}
+        run(failed, bigger, previous=cheaper)
+    filters = search.call_args.args[0]
+    assert (filters.price_max, filters.min_bedrooms) == (2000, 2)

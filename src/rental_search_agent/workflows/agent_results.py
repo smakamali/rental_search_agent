@@ -12,7 +12,7 @@ from typing import Any
 
 from rental_search_agent.agent import current_date_context, flow_instructions
 from rental_search_agent.preference_resolution import preferences_block
-from rental_search_agent.workflows.state import SearchState
+from rental_search_agent.workflows.state import SearchState, fetch_preferences
 
 
 def build_system_content(prefs: Mapping[str, Any]) -> str:
@@ -58,8 +58,13 @@ def apply_agent_result(
     messages: list[dict],
     listing_state: dict | None,
     ask_user_payload: dict | None,
+    saved_prefs: Mapping[str, Any] | None = None,
 ) -> SearchState:
-    """Apply a finished turn. Results change only if the turn produced a new list."""
+    """Apply a finished turn. Results change only if the turn produced a new list.
+
+    ``saved_prefs`` are the preferences as saved after the turn. They are remembered when
+    the turn fetched new homes, so that a later form search can tell what has changed.
+    """
     state = replace(state, messages=messages)
     if ask_user_payload is not None:
         state = replace(state, pending_ask=ask_user_payload)
@@ -74,6 +79,9 @@ def apply_agent_result(
         )
     if "master_list" in listing_state:
         state = replace(state, master_list=listing_state.get("master_list") or [])
-    if "search_master" in listing_state:
-        return replace(state, search_master=listing_state.get("search_master") or [])
-    return replace(state, search_master=state.raw_listings())
+    if "search_master" not in listing_state:
+        return replace(state, search_master=state.raw_listings())
+    homes = listing_state.get("search_master") or []
+    if saved_prefs is not None and homes != state.search_master:
+        state = replace(state, fetched_prefs=fetch_preferences(saved_prefs))
+    return replace(state, search_master=homes)

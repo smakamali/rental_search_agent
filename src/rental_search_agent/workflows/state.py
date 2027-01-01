@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from rental_search_agent.client import (
     _get_master_listings_from_messages,
     get_last_rental_search_filters,
 )
+from rental_search_agent.preference_apply import SCRAPE_PREF_KEYS
+
+
+def fetch_preferences(prefs: Mapping[str, Any]) -> dict[str, str]:
+    """Only the preferences that decide what is fetched."""
+    return {key: str(prefs.get(key) or "").strip() for key in SCRAPE_PREF_KEYS}
 
 
 @dataclass(frozen=True)
@@ -23,6 +31,9 @@ class SearchState:
     warnings: list[str] = field(default_factory=list)
     pending_ask: dict | None = None
     searches_used: int = 0
+    # Saved preferences in force when ``search_master`` was fetched. Search compares the form
+    # with these, not with the last saved form, which may belong to a search that failed.
+    fetched_prefs: dict | None = None
 
     def raw_listings(self) -> list[dict]:
         """Homes as fetched, recovered from the conversation when not held directly."""

@@ -137,6 +137,7 @@ def _read_search_state() -> SearchState:
         warnings=session.get("apply_warnings") or [],
         pending_ask=session.get("pending_ask"),
         searches_used=int(session.get("anon_searches_used") or 0),
+        fetched_prefs=session.get("fetched_prefs"),
     )
 
 
@@ -151,6 +152,7 @@ def _write_search_state(state: SearchState) -> None:
     st.session_state["apply_warnings"] = state.warnings
     st.session_state["pending_ask"] = state.pending_ask
     st.session_state["anon_searches_used"] = state.searches_used
+    st.session_state["fetched_prefs"] = state.fetched_prefs
 
 
 def _bind_runtime() -> Principal:
@@ -188,6 +190,7 @@ def _reset_session_for_identity_change() -> None:
     st.session_state["display_list"] = []
     st.session_state["master_list"] = []
     st.session_state["search_master"] = []
+    st.session_state["fetched_prefs"] = None
     st.session_state["display_source"] = None
     st.session_state["last_sort_by"] = None
     st.session_state["apply_warnings"] = []
@@ -1182,6 +1185,7 @@ def _finish_agent_step(payload: dict | None, listing_state: dict | None) -> None
             messages=st.session_state["messages"],
             listing_state=listing_state,
             ask_user_payload=payload,
+            saved_prefs=load_active_preferences(),
         )
     )
     if listing_state is not None:

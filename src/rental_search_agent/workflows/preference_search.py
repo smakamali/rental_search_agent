@@ -32,7 +32,7 @@ from rental_search_agent.search_progress import (
     invoke_progress,
 )
 from rental_search_agent.session_runtime import set_has_results, set_searches_used
-from rental_search_agent.workflows.state import SearchState
+from rental_search_agent.workflows.state import SearchState, fetch_preferences
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +51,14 @@ def plan_preference_search(
     new_prefs: Mapping[str, Any],
     previous_prefs: Mapping[str, Any] | None,
 ) -> SidebarSearchRequest:
-    """Decide whether these preferences need a fetch, a re-rank, or more input."""
+    """Decide whether these preferences need a fetch, a re-rank, or more input.
+
+    ``previous_prefs`` is used only when it is not known what the current homes were
+    fetched with.
+    """
     return prepare_sidebar_search(
         new_prefs,
-        previous_prefs,
+        previous_prefs if state.fetched_prefs is None else state.fetched_prefs,
         has_master=bool(state.raw_listings()),
         last_filters=state.last_filters(),
     )
@@ -151,6 +155,7 @@ def _fetch_and_rank(
         state,
         messages=state.messages + make_rental_search_tool_messages(raw_filters, data),
         search_master=listings,
+        fetched_prefs=fetch_preferences(new_prefs),
     )
     save(state)
 
