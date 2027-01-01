@@ -1,0 +1,630 @@
+[
+ {
+  "cities": [
+   {
+    "label": "Anmore",
+    "search_location": "Anmore, BC"
+   },
+   {
+    "label": "Belcarra",
+    "search_location": "Belcarra, BC"
+   },
+   {
+    "label": "Bowen Island",
+    "search_location": "Bowen Island, BC"
+   },
+   {
+    "label": "Burnaby",
+    "search_location": "Burnaby, BC"
+   },
+   {
+    "label": "Coquitlam",
+    "search_location": "Coquitlam, BC"
+   },
+   {
+    "label": "Delta",
+    "search_location": "Delta, BC"
+   },
+   {
+    "label": "Langley City",
+    "search_location": "Langley City, BC"
+   },
+   {
+    "label": "Township of Langley",
+    "search_location": "Langley, BC"
+   },
+   {
+    "label": "Lions Bay",
+    "search_location": "Lions Bay, BC"
+   },
+   {
+    "label": "Maple Ridge",
+    "search_location": "Maple Ridge, BC"
+   },
+   {
+    "label": "New Westminster",
+    "search_location": "New Westminster, BC"
+   },
+   {
+    "label": "City of North Vancouver",
+    "search_location": "North Vancouver, BC"
+   },
+   {
+    "label": "District of North Vancouver",
+    "search_location": "North Vancouver, BC"
+   },
+   {
+    "label": "Pitt Meadows",
+    "search_location": "Pitt Meadows, BC"
+   },
+   {
+    "label": "Port Coquitlam",
+    "search_location": "Port Coquitlam, BC"
+   },
+   {
+    "label": "Port Moody",
+    "search_location": "Port Moody, BC"
+   },
+   {
+    "label": "Richmond",
+    "search_location": "Richmond, BC"
+   },
+   {
+    "label": "Surrey",
+    "search_location": "Surrey, BC"
+   },
+   {
+    "label": "Vancouver",
+    "search_location": "Vancouver, BC"
+   },
+   {
+    "label": "West Vancouver",
+    "search_location": "West Vancouver, BC"
+   },
+   {
+    "label": "White Rock",
+    "search_location": "White Rock, BC"
+   },
+   {
+    "label": "Tsawwassen First Nation",
+    "search_location": "Tsawwassen, BC"
+   }
+  ],
+  "name": "Metro Vancouver"
+ },
+ {
+  "cities": [
+   {
+    "label": "Victoria",
+    "search_location": "Victoria, BC"
+   },
+   {
+    "label": "Saanich",
+    "search_location": "Saanich, BC"
+   },
+   {
+    "label": "Esquimalt",
+    "search_location": "Esquimalt, BC"
+   },
+   {
+    "label": "Oak Bay",
+    "search_location": "Oak Bay, BC"
+   },
+   {
+    "label": "View Royal",
+    "search_location": "View Royal, BC"
+   },
+   {
+    "label": "Colwood",
+    "search_location": "Colwood, BC"
+   },
+   {
+    "label": "Langford",
+    "search_location": "Langford, BC"
+   },
+   {
+    "label": "Sooke",
+    "search_location": "Sooke, BC"
+   },
+   {
+    "label": "Central Saanich",
+    "search_location": "Central Saanich, BC"
+   },
+   {
+    "label": "North Saanich",
+    "search_location": "North Saanich, BC"
+   },
+   {
+    "label": "Sidney",
+    "search_location": "Sidney, BC"
+   },
+   {
+    "label": "Highlands",
+    "search_location": "Highlands, BC"
+   },
+   {
+    "label": "Metchosin",
+    "search_location": "Metchosin, BC"
+   }
+  ],
+  "name": "Greater Victoria"
+ },
+ {
+  "cities": [
+   {
+    "label": "Abbotsford",
+    "search_location": "Abbotsford, BC"
+   },
+   {
+    "label": "Chilliwack",
+    "search_location": "Chilliwack, BC"
+   },
+   {
+    "label": "Mission",
+    "search_location": "Mission, BC"
+   },
+   {
+    "label": "Hope",
+    "search_location": "Hope, BC"
+   },
+   {
+    "label": "Kent (Agassiz)",
+    "search_location": "Agassiz, BC"
+   },
+   {
+    "label": "Harrison Hot Springs",
+    "search_location": "Harrison Hot Springs, BC"
+   }
+  ],
+  "name": "Fraser Valley"
+ },
+ {
+  "cities": [
+   {
+    "label": "Toronto",
+    "search_location": "Toronto, ON"
+   },
+   {
+    "label": "Mississauga",
+    "search_location": "Mississauga, ON"
+   },
+   {
+    "label": "Brampton",
+    "search_location": "Brampton, ON"
+   },
+   {
+    "label": "Markham",
+    "search_location": "Markham, ON"
+   },
+   {
+    "label": "Vaughan",
+    "search_location": "Vaughan, ON"
+   },
+   {
+    "label": "Richmond Hill",
+    "search_location": "Richmond Hill, ON"
+   },
+   {
+    "label": "Oakville",
+    "search_location": "Oakville, ON"
+   },
+   {
+    "label": "Burlington",
+    "search_location": "Burlington, ON"
+   },
+   {
+    "label": "Milton",
+    "search_location": "Milton, ON"
+   },
+   {
+    "label": "Pickering",
+    "search_location": "Pickering, ON"
+   },
+   {
+    "label": "Ajax",
+    "search_location": "Ajax, ON"
+   },
+   {
+    "label": "Whitby",
+    "search_location": "Whitby, ON"
+   },
+   {
+    "label": "Oshawa",
+    "search_location": "Oshawa, ON"
+   },
+   {
+    "label": "Newmarket",
+    "search_location": "Newmarket, ON"
+   },
+   {
+    "label": "Aurora",
+    "search_location": "Aurora, ON"
+   },
+   {
+    "label": "Caledon",
+    "search_location": "Caledon, ON"
+   },
+   {
+    "label": "Halton Hills",
+    "search_location": "Halton Hills, ON"
+   },
+   {
+    "label": "Clarington",
+    "search_location": "Clarington, ON"
+   },
+   {
+    "label": "King",
+    "search_location": "King, ON"
+   },
+   {
+    "label": "Whitchurch-Stouffville",
+    "search_location": "Whitchurch-Stouffville, ON"
+   },
+   {
+    "label": "East Gwillimbury",
+    "search_location": "East Gwillimbury, ON"
+   },
+   {
+    "label": "Georgina",
+    "search_location": "Georgina, ON"
+   },
+   {
+    "label": "Uxbridge",
+    "search_location": "Uxbridge, ON"
+   },
+   {
+    "label": "Scugog",
+    "search_location": "Scugog, ON"
+   },
+   {
+    "label": "Brock",
+    "search_location": "Brock, ON"
+   }
+  ],
+  "name": "Greater Toronto Area"
+ },
+ {
+  "cities": [
+   {
+    "label": "Hamilton",
+    "search_location": "Hamilton, ON"
+   },
+   {
+    "label": "Burlington",
+    "search_location": "Burlington, ON"
+   },
+   {
+    "label": "Grimsby",
+    "search_location": "Grimsby, ON"
+   }
+  ],
+  "name": "Hamilton Metro"
+ },
+ {
+  "cities": [
+   {
+    "label": "Kitchener",
+    "search_location": "Kitchener, ON"
+   },
+   {
+    "label": "Waterloo",
+    "search_location": "Waterloo, ON"
+   },
+   {
+    "label": "Cambridge",
+    "search_location": "Cambridge, ON"
+   },
+   {
+    "label": "Woolwich",
+    "search_location": "Woolwich, ON"
+   },
+   {
+    "label": "Wilmot",
+    "search_location": "Wilmot, ON"
+   },
+   {
+    "label": "Wellesley",
+    "search_location": "Wellesley, ON"
+   },
+   {
+    "label": "North Dumfries",
+    "search_location": "North Dumfries, ON"
+   }
+  ],
+  "name": "Waterloo Region"
+ },
+ {
+  "cities": [
+   {
+    "label": "Ottawa",
+    "search_location": "Ottawa, ON"
+   },
+   {
+    "label": "Gatineau",
+    "search_location": "Gatineau, QC"
+   },
+   {
+    "label": "Clarence-Rockland",
+    "search_location": "Clarence-Rockland, ON"
+   },
+   {
+    "label": "Carleton Place",
+    "search_location": "Carleton Place, ON"
+   },
+   {
+    "label": "Arnprior",
+    "search_location": "Arnprior, ON"
+   },
+   {
+    "label": "Mississippi Mills",
+    "search_location": "Almonte, ON"
+   },
+   {
+    "label": "North Grenville (Kemptville)",
+    "search_location": "Kemptville, ON"
+   },
+   {
+    "label": "Chelsea",
+    "search_location": "Chelsea, QC"
+   },
+   {
+    "label": "Cantley",
+    "search_location": "Cantley, QC"
+   },
+   {
+    "label": "Val-des-Monts",
+    "search_location": "Val-des-Monts, QC"
+   },
+   {
+    "label": "La Pêche",
+    "search_location": "La Peche, QC"
+   }
+  ],
+  "name": "Ottawa-Gatineau"
+ },
+ {
+  "cities": [
+   {
+    "label": "Montreal",
+    "search_location": "Montreal, QC"
+   },
+   {
+    "label": "Laval",
+    "search_location": "Laval, QC"
+   },
+   {
+    "label": "Longueuil",
+    "search_location": "Longueuil, QC"
+   },
+   {
+    "label": "Terrebonne",
+    "search_location": "Terrebonne, QC"
+   },
+   {
+    "label": "Brossard",
+    "search_location": "Brossard, QC"
+   },
+   {
+    "label": "Repentigny",
+    "search_location": "Repentigny, QC"
+   },
+   {
+    "label": "Boucherville",
+    "search_location": "Boucherville, QC"
+   },
+   {
+    "label": "Dollard-Des Ormeaux",
+    "search_location": "Dollard-Des Ormeaux, QC"
+   },
+   {
+    "label": "Blainville",
+    "search_location": "Blainville, QC"
+   },
+   {
+    "label": "Châteauguay",
+    "search_location": "Chateauguay, QC"
+   },
+   {
+    "label": "Saint-Eustache",
+    "search_location": "Saint-Eustache, QC"
+   },
+   {
+    "label": "Mascouche",
+    "search_location": "Mascouche, QC"
+   },
+   {
+    "label": "Mirabel",
+    "search_location": "Mirabel, QC"
+   },
+   {
+    "label": "Pointe-Claire",
+    "search_location": "Pointe-Claire, QC"
+   },
+   {
+    "label": "Westmount",
+    "search_location": "Westmount, QC"
+   },
+   {
+    "label": "Kirkland",
+    "search_location": "Kirkland, QC"
+   },
+   {
+    "label": "Beaconsfield",
+    "search_location": "Beaconsfield, QC"
+   },
+   {
+    "label": "Dorval",
+    "search_location": "Dorval, QC"
+   },
+   {
+    "label": "Mount Royal",
+    "search_location": "Mount Royal, QC"
+   },
+   {
+    "label": "La Prairie",
+    "search_location": "La Prairie, QC"
+   }
+  ],
+  "name": "Greater Montreal"
+ },
+ {
+  "cities": [
+   {
+    "label": "Calgary",
+    "search_location": "Calgary, AB"
+   },
+   {
+    "label": "Airdrie",
+    "search_location": "Airdrie, AB"
+   },
+   {
+    "label": "Cochrane",
+    "search_location": "Cochrane, AB"
+   },
+   {
+    "label": "Chestermere",
+    "search_location": "Chestermere, AB"
+   },
+   {
+    "label": "Crossfield",
+    "search_location": "Crossfield, AB"
+   }
+  ],
+  "name": "Calgary Region"
+ },
+ {
+  "cities": [
+   {
+    "label": "Edmonton",
+    "search_location": "Edmonton, AB"
+   },
+   {
+    "label": "St. Albert",
+    "search_location": "St. Albert, AB"
+   },
+   {
+    "label": "Strathcona County (Sherwood Park)",
+    "search_location": "Sherwood Park, AB"
+   },
+   {
+    "label": "Spruce Grove",
+    "search_location": "Spruce Grove, AB"
+   },
+   {
+    "label": "Leduc",
+    "search_location": "Leduc, AB"
+   },
+   {
+    "label": "Fort Saskatchewan",
+    "search_location": "Fort Saskatchewan, AB"
+   },
+   {
+    "label": "Stony Plain",
+    "search_location": "Stony Plain, AB"
+   },
+   {
+    "label": "Beaumont",
+    "search_location": "Beaumont, AB"
+   },
+   {
+    "label": "Devon",
+    "search_location": "Devon, AB"
+   },
+   {
+    "label": "Morinville",
+    "search_location": "Morinville, AB"
+   }
+  ],
+  "name": "Edmonton Metro"
+ },
+ {
+  "cities": [
+   {
+    "label": "Winnipeg",
+    "search_location": "Winnipeg, MB"
+   },
+   {
+    "label": "Selkirk",
+    "search_location": "Selkirk, MB"
+   },
+   {
+    "label": "Niverville",
+    "search_location": "Niverville, MB"
+   },
+   {
+    "label": "Stonewall",
+    "search_location": "Stonewall, MB"
+   },
+   {
+    "label": "Dunnottar",
+    "search_location": "Dunnottar, MB"
+   },
+   {
+    "label": "Cartier",
+    "search_location": "Cartier, MB"
+   },
+   {
+    "label": "East St. Paul",
+    "search_location": "East St. Paul, MB"
+   },
+   {
+    "label": "Headingley",
+    "search_location": "Headingley, MB"
+   },
+   {
+    "label": "Macdonald",
+    "search_location": "Macdonald, MB"
+   },
+   {
+    "label": "Ritchot",
+    "search_location": "Ritchot, MB"
+   },
+   {
+    "label": "Rockwood",
+    "search_location": "Rockwood, MB"
+   },
+   {
+    "label": "Rosser",
+    "search_location": "Rosser, MB"
+   },
+   {
+    "label": "Springfield",
+    "search_location": "Springfield, MB"
+   },
+   {
+    "label": "St. Andrews",
+    "search_location": "St. Andrews, MB"
+   },
+   {
+    "label": "St. Clements",
+    "search_location": "St. Clements, MB"
+   },
+   {
+    "label": "St. François Xavier",
+    "search_location": "St. Francois Xavier, MB"
+   },
+   {
+    "label": "Taché",
+    "search_location": "Tache, MB"
+   },
+   {
+    "label": "West St. Paul",
+    "search_location": "West St. Paul, MB"
+   }
+  ],
+  "name": "Winnipeg Metro"
+ },
+ {
+  "cities": [
+   {
+    "label": "Halifax Regional Municipality",
+    "search_location": "Halifax, NS"
+   },
+   {
+    "label": "East Hants",
+    "search_location": "East Hants, NS"
+   }
+  ],
+  "name": "Halifax Metro"
+ }
+]
