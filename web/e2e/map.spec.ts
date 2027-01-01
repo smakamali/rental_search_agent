@@ -26,3 +26,16 @@ test("arrow keys move between pins in rank order", async ({ page }) => {
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("button", { name: /^Number 1,/ })).toBeFocused();
 });
+
+test("nothing on the map covers a pin", async ({ page }) => {
+  await page.goto("/search/sample-rent");
+  await expect(page.getByRole("button", { name: /^Number 1,/ })).toBeVisible();
+  const covered = await page.getByRole("button", { name: /^Number \d+,/ }).evaluateAll((pins) =>
+    pins.flatMap((pin) => {
+      const { x, y, width, height } = pin.getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      return top && pin.contains(top) ? [] : [pin.getAttribute("aria-label")];
+    }),
+  );
+  expect(covered).toEqual([]);
+});

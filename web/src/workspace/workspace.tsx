@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useReducer } from "react";
+import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { useSearchClient } from "@/api/client";
+import { sortHomes } from "@/lib/sort";
 import { COOKIES, type PinLabel, type View, workspaceReducer } from "@/lib/workspace-state";
-import { HomeMap } from "@/map/home-map";
+import { MapView } from "@/map-view/map-view";
 import { Header } from "./header";
 import { ResultsBar } from "./results-bar";
 import { FirstUse, Loading, NoResults, SearchNotFound, Warnings } from "./states";
@@ -22,36 +23,52 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
   useEffect(() => {
     if (homes) dispatch({ type: "homesChanged", ids: homes.map((home) => home.id) });
   }, [homes]);
+  const sorted = useMemo(() => sortHomes(homes ?? [], state.sort), [homes, state.sort]);
+
+  const select = useCallback((homeId: string) => dispatch({ type: "select", id: homeId }), []);
+  const hover = useCallback((homeId: string | null) => dispatch({ type: "hover", id: homeId }), []);
+  const setPinLabel = useCallback((next: PinLabel) => {
+    remember(COOKIES.pinLabel, next);
+    dispatch({ type: "setPinLabel", pinLabel: next });
+  }, []);
 
   if (search === undefined) return <Loading />;
   if (search === null) return <SearchNotFound />;
   const type = search.criteria.listing_type;
+  const bar = homes && (
+    <ResultsBar homes={homes} listingType={type} sort={state.sort} onSort={(sort) => dispatch({ type: "setSort", sort })} stacked />
+  );
 
   return (
     <div className="flex h-dvh flex-col">
       <Header />
-      <main className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 laptop:px-6">
-        <Warnings warnings={search.warnings} />
-        {homes ? (
-          <ResultsBar homes={homes} listingType={type} sort={state.sort} onSort={(sort) => dispatch({ type: "setSort", sort })} />
-        ) : (
-          <h1 className="sr-only">New search</h1>
+      <main className="flex min-h-0 flex-1 flex-col gap-3 laptop:px-6 laptop:pb-3">
+        {search.warnings.length > 0 && (
+          <div className="px-4 laptop:px-0">
+            <Warnings warnings={search.warnings} />
+          </div>
         )}
-        {!homes && <FirstUse />}
-        {homes?.length === 0 && <NoResults />}
+        {!homes && (
+          <>
+            <h1 className="sr-only">New search</h1>
+            <FirstUse />
+          </>
+        )}
+        {homes?.length === 0 && (
+          <>
+            <div className="px-4 laptop:px-0">{bar}</div>
+            <NoResults />
+          </>
+        )}
         {homes && homes.length > 0 && (
-          <HomeMap
-            homes={homes}
+          <MapView
+            homes={sorted}
             listingType={type}
-            label={state.pinLabel}
-            onLabel={(pinLabel) => {
-              remember(COOKIES.pinLabel, pinLabel);
-              dispatch({ type: "setPinLabel", pinLabel });
-            }}
+            map={{ label: state.pinLabel, onLabel: setPinLabel, hotId: state.hotId, onSelect: select }}
+            bar={bar}
             selectedId={state.selectedId}
-            hotId={state.hotId}
-            onSelect={(homeId) => dispatch({ type: "select", id: homeId })}
-            className="min-h-0 flex-1 rounded-panel border"
+            onPick={select}
+            onHover={hover}
           />
         )}
       </main>

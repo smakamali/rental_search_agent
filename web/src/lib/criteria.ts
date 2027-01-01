@@ -31,3 +31,24 @@ export function scorecardColumns(homes: Home[]): { id: string; name: string }[] 
   }
   return [...names].map(([id, name]) => ({ id, name }));
 }
+
+/** "proximity:Waterfront Station|transit" to "Waterfront Station". */
+const placeOf = (item: ChecklistItem) => item.id.replace(/^proximity:/, "").split("|")[0];
+
+/** Up to three short reasons for a home: its trip, then what it offers. */
+export function reasons(home: Home): Cell[] {
+  const items = checklist(home);
+  const trip = items.find((item) => item.group === "proximity");
+  const amenities = items.filter((item) => item.group === "amenity");
+  return [trip, ...amenities]
+    .filter((item) => item !== undefined)
+    .slice(0, 3)
+    .map((item) => {
+      const { tone, text } = criterionCell(item);
+      if (item.group === "proximity") {
+        return { tone, text: tone === "unstated" ? "Trip time not available" : `${text} to ${placeOf(item)}` };
+      }
+      if (tone === "unstated") return { tone, text: `${item.name} not stated` };
+      return { tone, text: tone === "missed" ? `No ${item.name.toLowerCase()}` : item.name };
+    });
+}

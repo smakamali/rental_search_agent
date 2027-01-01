@@ -20,6 +20,9 @@ export const pinName = (home: Home): string =>
     home.match_pct === null ? "no match score" : `${home.match_pct}% match`,
   ].join(", ");
 
+/** Room kept around the homes. More at the top, where the map's controls are. */
+export const MAP_MARGIN = { top: 124, right: 48, bottom: 56, left: 48 };
+
 export const pinWidth = (text: string): number => Math.max(PIN_HEIGHT, Math.round(18 + text.length * 9.5));
 
 interface PinSpot {
@@ -70,7 +73,7 @@ export function layoutPins(pins: PinSpot[], selectedId: string | null): PlacedPi
       for (let slot = 0; placed.some((other) => touch(dot, other)); slot++) {
         dot = {
           ...dot,
-          x: inTheWay.x - w / 2 + DOT_SIZE / 2 + (slot % columns) * DOT_SIZE,
+          x: inTheWay.x + ((slot % columns) - (columns - 1) / 2) * DOT_SIZE,
           y: inTheWay.y + h / 2 + DOT_SIZE / 2 + Math.floor(slot / columns) * DOT_SIZE,
         };
       }

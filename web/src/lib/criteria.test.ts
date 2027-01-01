@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { ChecklistItem, Home } from "@/api/types";
 import rentJson from "@/sample/rent.json";
-import { criterionCell, scorecardColumns } from "./criteria";
+import { criterionCell, reasons, scorecardColumns } from "./criteria";
 
 const rent = rentJson as unknown as Home[];
 const item = (o: Partial<ChecklistItem>): ChecklistItem => ({
@@ -34,4 +34,17 @@ test("columns are what was asked for; price and size have their own", () => {
   const ids = scorecardColumns(rent).map((c) => c.id);
   expect(ids).toEqual(["beds", "proximity:Waterfront Station|transit", "parking", "balcony", "pets", "direction"]);
   expect(scorecardColumns([])).toEqual([]);
+});
+
+test("the card gives the trip first, then what the home offers", () => {
+  expect(reasons(rent[0])).toEqual([
+    { tone: "met", text: "19 min to Waterfront Station" },
+    { tone: "met", text: "Parking" },
+    { tone: "met", text: "Balcony" },
+  ]);
+  const quiet = rent.find((h) => h.address.startsWith("Beresford"))!;
+  expect(reasons(quiet)[1]).toEqual({ tone: "unstated", text: "Parking not stated" });
+  const none = rent.find((h) => h.parking_spaces === 0)!;
+  expect(reasons(none)[1]).toEqual({ tone: "missed", text: "No parking" });
+  expect(reasons(rent.at(-1)!)).toEqual([]);
 });

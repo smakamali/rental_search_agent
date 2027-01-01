@@ -3,6 +3,7 @@
 import { APILoadingStatus, APIProvider, Map as GoogleBaseMap, useApiLoadingStatus, useMap } from "@vis.gl/react-google-maps";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { MAP_MARGIN } from "@/lib/pins";
 import type { MapProps } from "./home-map";
 import { type Point, PinLayer } from "./pin-layer";
 
@@ -19,7 +20,6 @@ const STYLES: google.maps.MapTypeStyle[] = [
   { featureType: "poi", stylers: [{ visibility: "off" }] },
   { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }, { color: "#e6ece4" }] },
 ];
-const MARGIN = 56;
 
 export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { apiKey: string; onFail: () => void }) {
   return (
@@ -87,7 +87,7 @@ function Pins({ homes, inset = 0, selectedId, ...pins }: MapProps) {
     for (const { latitude, longitude } of homes) if (latitude !== null && longitude !== null) bounds.extend({ lat: latitude, lng: longitude });
     const show = () => {
       if (bounds.isEmpty() || moved.current) return;
-      map.fitBounds(bounds, { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN + inset });
+      map.fitBounds(bounds, { ...MAP_MARGIN, left: MAP_MARGIN.left + inset });
     };
     moved.current = false;
     show();
