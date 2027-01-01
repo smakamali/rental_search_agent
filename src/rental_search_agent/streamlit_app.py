@@ -26,7 +26,13 @@ from rental_search_agent.display_format import (
     proximity_chips_from_text,
     safe_http_url as _safe_http_url,
 )
-from rental_search_agent.search_progress import PROGRESS_CSS
+from rental_search_agent.search_progress import (
+    PHASE_END,
+    PHASE_START,
+    PROGRESS_CSS,
+    STAGE_PREPARE,
+    STAGE_SEARCH,
+)
 from rental_search_agent.streamlit_progress import (
     SearchProgressPanel,
     bind_search_progress_panel,
@@ -2042,8 +2048,10 @@ def _main_body() -> None:
     _render_chat_panel(client, model, busy=busy)
     _sync_searches_from_runtime()
     if busy:
-        with progress_slot, st.spinner("Finishing the search that is already running..."):
-            _wait_for_running_fetch()
+        waiting = SearchProgressPanel(progress_slot)
+        waiting.handle(STAGE_PREPARE, PHASE_END)
+        waiting.handle(STAGE_SEARCH, PHASE_START)
+        _wait_for_running_fetch()
 
 
 def run_ui() -> None:

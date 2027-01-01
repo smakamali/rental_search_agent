@@ -87,11 +87,14 @@ def test_answer_given_during_a_fetch_survives_another_click(tmp_path, monkeypatc
         assert len(app.session_state["search_master"]) == 2
 
 
-def test_warning_from_a_click_during_a_fetch_is_still_shown(tmp_path, monkeypatch, backend):
+def test_warning_and_progress_are_shown_after_a_click_during_a_fetch(tmp_path, monkeypatch, backend):
     with running_app(tmp_path, monkeypatch, prefs=PREFS, backend=backend) as (app, _):
         browser = Browser(app)
         start_fetch(browser, backend, "Search with preferences")
-        browser.finished(browser.click("Save preferences", pref_budget_max="abc"), 1)
+        waiting = browser.click("Save preferences", pref_budget_max="abc")
+        browser.finished(waiting, 1)
+        drawn = [m.delta.new_element.markdown.body for m in waiting.forward_msgs()]
+        assert any('class="rsa-progress-overlay' in body for body in drawn)  # a search is running
         backend.gate.set()
         browser.settle()
         assert any("could not be parsed" in w for w in app.session_state["apply_warnings"])
