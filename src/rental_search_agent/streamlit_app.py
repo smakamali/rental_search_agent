@@ -1507,36 +1507,55 @@ _FORM_BOXES: dict[str, tuple[str, Callable[[str], Any]]] = {
 }
 
 
+_CHOICE_BOXES = ("pref_listing_mode", "pref_require_den", "pref_preferred_directions")
+
+
 def _saved_text(prefs: dict, key: str) -> str:
     return str(prefs.get(key) or "").strip()
 
 
+def _box_is_behind(box: str, prefs: dict) -> bool:
+    """True if the box's preference was saved outside the form, for example by the assistant,
+    and the user has not edited the box since it was last filled."""
+    last_saved, last_value = st.session_state["_prefs_in_form"][box]
+    return (
+        _saved_text(prefs, _FORM_BOXES[box][0]) != last_saved
+        and st.session_state[box] == last_value
+    )
+
+
 def _sync_preferences_form(prefs: dict) -> None:
-    """Show preferences that were saved outside the form, for example by the assistant.
+    """Fill the boxes from the saved preferences. Must run before they are drawn.
 
-    A box with a key keeps its own value between runs, so it does not notice such a change,
-    and the next Search would save the old value back. Boxes whose preference has not
-    changed, or that the user has just edited, are left alone. Must run before the boxes
-    are drawn.
+    A text box may hold typing that the browser only sends when the form is submitted, and
+    filling the box would silently replace it. So a text box that is behind is filled only
+    right after a submit. Until then the saved value is its hint, and a submit uses it.
     """
-    last = st.session_state.get("_prefs_in_form") or {}
+    submitted = st.session_state.pop("_form_submitted", False)
+    in_form = st.session_state["_prefs_in_form"] = dict(st.session_state.get("_prefs_in_form") or {})
     for box, (key, to_box) in _FORM_BOXES.items():
-        saved = _saved_text(prefs, key)
-        if box not in st.session_state or box not in last:
-            st.session_state[box] = to_box(saved)
-            continue
-        last_saved, last_value = last[box]
-        if saved != last_saved and st.session_state[box] == last_value:
-            st.session_state[box] = to_box(saved)
-    _mark_form_in_sync(prefs)
+        if (
+            box not in st.session_state
+            or box not in in_form
+            or (_box_is_behind(box, prefs) and (submitted or box in _CHOICE_BOXES))
+        ):
+            st.session_state[box] = to_box(_saved_text(prefs, key))
+            in_form[box] = (_saved_text(prefs, key), st.session_state[box])
 
 
-def _mark_form_in_sync(prefs: dict) -> None:
-    """Remember each box's saved preference and what the box showed for it."""
-    st.session_state["_prefs_in_form"] = {
-        box: (_saved_text(prefs, key), st.session_state[box])
-        for box, (key, _) in _FORM_BOXES.items()
-    }
+def _mark_form_submitted(prefs: dict) -> None:
+    """Remember what each box showed for the preferences just saved from the form."""
+    for box, (key, _) in _FORM_BOXES.items():
+        if not _box_is_behind(box, prefs):  # those are filled on the next run
+            st.session_state["_prefs_in_form"][box] = (_saved_text(prefs, key), st.session_state[box])
+    st.session_state["_form_submitted"] = True
+
+
+def _box_hint(box: str, prefs: dict, example: str) -> str:
+    if not _box_is_behind(box, prefs):
+        return example
+    key, to_box = _FORM_BOXES[box]
+    return f"{to_box(_saved_text(prefs, key))} (from chat)"
 
 
 def _render_preferences_sidebar() -> None:
@@ -1592,8 +1611,11 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Location & Type**")
                 location = st.text_input(
                     "Location",
-                    placeholder="e.g. Vancouver, BC"
-                    + ("" if principal.is_guest else " or Metro Vancouver"),
+                    placeholder=_box_hint(
+                        "pref_location",
+                        prefs,
+                        "e.g. Vancouver, BC" + ("" if principal.is_guest else " or Metro Vancouver"),
+                    ),
                     key="pref_location",
                 )
                 if principal.is_guest:
@@ -1610,25 +1632,25 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Property**")
                 budget = st.text_input(
                     "Budget max (CAD)",
-                    placeholder="e.g. $1,000,000",
+                    placeholder=_box_hint("pref_budget_max", prefs, "e.g. $1,000,000"),
                     key="pref_budget_max",
                 )
                 col_beds = st.columns(2)
                 with col_beds[0]:
                     min_beds = st.text_input(
                         "Beds min",
-                        placeholder="e.g. 2",
+                        placeholder=_box_hint("pref_min_bedrooms", prefs, "e.g. 2"),
                         key="pref_min_bedrooms",
                     )
                 with col_beds[1]:
                     max_beds = st.text_input(
                         "Beds max",
-                        placeholder="optional",
+                        placeholder=_box_hint("pref_max_bedrooms", prefs, "optional"),
                         key="pref_max_bedrooms",
                     )
                 min_baths = st.text_input(
                     "Baths min",
-                    placeholder="e.g. 1.5",
+                    placeholder=_box_hint("pref_min_bathrooms", prefs, "e.g. 1.5"),
                     key="pref_min_bathrooms",
                 )
                 require_den = st.checkbox(
@@ -1637,7 +1659,7 @@ def _render_preferences_sidebar() -> None:
                 )
                 min_sqft = st.text_input(
                     "Size min (sq ft)",
-                    placeholder="e.g. 700",
+                    placeholder=_box_hint("pref_min_sqft", prefs, "e.g. 700"),
                     key="pref_min_sqft",
                 )
 
@@ -1645,7 +1667,7 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Proximity**")
                 proximity = st.text_area(
                     "Proximity preferences",
-                    placeholder="e.g. 5 min to transit station\n30 min drive to 800 Burrard St",
+                    placeholder=_box_hint("pref_proximity", prefs, "e.g. 5 min to transit station\n30 min drive to 800 Burrard St"),
                     key="pref_proximity",
                     label_visibility="collapsed",
                 )
@@ -1673,7 +1695,7 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Amenities**")
                 qualitative = st.text_area(
                     "Amenities",
-                    placeholder="e.g. balcony, storage, parking, gym, pet-friendly",
+                    placeholder=_box_hint("pref_qualitative", prefs, "e.g. balcony, storage, parking, gym, pet-friendly"),
                     key="pref_qualitative",
                     label_visibility="collapsed",
                 )
@@ -1711,9 +1733,16 @@ def _render_preferences_sidebar() -> None:
                         "qualitative_preferences": (qualitative or "").strip(),
                     }
                 )
+                new_prefs.update(
+                    {
+                        key: _saved_text(prefs, key)
+                        for box, (key, _) in _FORM_BOXES.items()
+                        if _box_is_behind(box, prefs)
+                    }
+                )
                 previous = dict(prefs)
                 _commit_preferences(new_prefs)
-                _mark_form_in_sync(st.session_state["user_preferences"])
+                _mark_form_submitted(st.session_state["user_preferences"])
                 if searched:
                     _execute_preference_search(new_prefs, previous)
                 else:
