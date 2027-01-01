@@ -1,0 +1,54 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MapProps } from "./home-map";
+import { type Point, PinLayer } from "./pin-layer";
+
+const MARGIN = 56;
+
+/**
+ * Pins in the right places on a plain background, for sample homes, tests and when Google's map
+ * is not available.
+ *
+ * Real results must use GoogleMap: their trip times come from Google, whose terms do not allow
+ * them beside another map.
+ */
+export function SimpleMap({ homes, inset, ...pins }: MapProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  const points = useMemo(() => fit(homes, size, inset), [homes, size, inset]);
+  return (
+    <div ref={box} className="absolute inset-0 overflow-hidden bg-land">
+      {size.width > 0 && <PinLayer homes={homes} points={points} {...pins} />}
+    </div>
+  );
+}
+
+function fit(homes: MapProps["homes"], size: { width: number; height: number }, inset = 0): Map<string, Point> {
+  const at = homes.flatMap(({ id, latitude, longitude }) =>
+    latitude === null || longitude === null ? [] : [{ id, x: longitude * Math.cos((latitude * Math.PI) / 180), y: -latitude }],
+  );
+  if (!at.length) return new Map();
+  const range = (values: number[]) => [Math.min(...values), Math.max(...values)];
+  const [x0, x1] = range(at.map((p) => p.x));
+  const [y0, y1] = range(at.map((p) => p.y));
+  const width = Math.max(1, size.width - inset - 2 * MARGIN);
+  const height = Math.max(1, size.height - 2 * MARGIN);
+  // A single home, or several at one address, has no extent to fit.
+  const scale = Math.min(width / (x1 - x0 || 0.01), height / (y1 - y0 || 0.01));
+  return new Map(
+    at.map((p) => [
+      p.id,
+      {
+        x: (p.x - (x0 + x1) / 2) * scale + inset + (size.width - inset) / 2,
+        y: (p.y - (y0 + y1) / 2) * scale + size.height / 2,
+      },
+    ]),
+  );
+}

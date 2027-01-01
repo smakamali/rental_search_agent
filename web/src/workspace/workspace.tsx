@@ -3,10 +3,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useReducer } from "react";
 import { useSearchClient } from "@/api/client";
-import { type PinLabel, type View, workspaceReducer } from "@/lib/workspace-state";
+import { COOKIES, type PinLabel, type View, workspaceReducer } from "@/lib/workspace-state";
+import { HomeMap } from "@/map/home-map";
 import { Header } from "./header";
 import { ResultsBar } from "./results-bar";
 import { FirstUse, Loading, NoResults, SearchNotFound, Warnings } from "./states";
+
+const remember = (name: string, value: string) => {
+  document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
+};
 
 export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinLabel: PinLabel }) {
   const client = useSearchClient();
@@ -34,6 +39,21 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
         )}
         {!homes && <FirstUse />}
         {homes?.length === 0 && <NoResults />}
+        {homes && homes.length > 0 && (
+          <HomeMap
+            homes={homes}
+            listingType={type}
+            label={state.pinLabel}
+            onLabel={(pinLabel) => {
+              remember(COOKIES.pinLabel, pinLabel);
+              dispatch({ type: "setPinLabel", pinLabel });
+            }}
+            selectedId={state.selectedId}
+            hotId={state.hotId}
+            onSelect={(homeId) => dispatch({ type: "select", id: homeId })}
+            className="min-h-0 flex-1 rounded-panel border"
+          />
+        )}
       </main>
     </div>
   );
