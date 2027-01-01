@@ -112,6 +112,16 @@ class TestGetLastRentalSearchFilters:
             "location": "Vancouver, BC",
         }
 
+    def test_failed_search_is_ignored(self):
+        messages = [
+            _assistant_tool_call_msg("rental_search", {"filters": {"location": "Vancouver"}}, tc_id="a"),
+            _tool_result_msg("a", {"listings": []}),
+            _assistant_tool_call_msg("rental_search", {"filters": {"location": "Burnaby"}}, tc_id="b"),
+            _tool_result_msg("b", {"error": "down"}),
+        ]
+        assert get_last_rental_search_filters(messages) == {"location": "Vancouver"}
+        assert _get_active_search_criteria_from_messages(messages)["location"] == "Vancouver"
+
     def test_returns_none_when_no_search(self):
         assert get_last_rental_search_filters([{"role": "user", "content": "hi"}]) is None
 

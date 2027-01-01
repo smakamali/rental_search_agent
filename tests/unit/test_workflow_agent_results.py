@@ -72,10 +72,14 @@ def test_new_results_replace_the_old_ones_even_when_empty():
 
 def test_new_homes_remember_the_preferences_saved_at_the_time():
     prefs = {"location": "Burnaby", "min_bedrooms": "1", "name": "Ada"}
-    new = {"display_source": "search", "display_list": [{"id": "n"}], "search_master": [{"id": "n"}]}
+    new = {"display_source": "search", "display_list": [{"id": "n"}], "search_master": [{"id": "n"}],
+           "fetched": True}
     out = apply_agent_result(OLD, messages=[], listing_state=new, ask_user_payload=None, saved_prefs=prefs)
     assert out.fetched_prefs["location"] == "Burnaby"
     assert "name" not in out.fetched_prefs
-    kept = {**new, "search_master": OLD.search_master}
+    same = {**new, "search_master": OLD.search_master}  # fetched again, and nothing had changed
+    out = apply_agent_result(OLD, messages=[], listing_state=same, ask_user_payload=None, saved_prefs=prefs)
+    assert out.fetched_prefs["location"] == "Burnaby"
+    kept = {**new, "fetched": False}
     out = apply_agent_result(OLD, messages=[], listing_state=kept, ask_user_payload=None, saved_prefs=prefs)
     assert out.fetched_prefs is None

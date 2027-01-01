@@ -647,7 +647,8 @@ AGENT_TOOLS = [
 
 def _get_current_listings_from_messages(messages: list[dict]) -> list[dict]:
     """Return the listings array from the most recent tool result that has 'listings' (rental_search or filter_listings)."""
-    for msg in reversed(messages):
+    for i in range(len(messages) - 1, -1, -1):
+        msg = messages[i]
         if msg.get("role") != "tool":
             continue
         try:
@@ -657,6 +658,8 @@ def _get_current_listings_from_messages(messages: list[dict]) -> list[dict]:
         if isinstance(data, dict) and "listings" in data:
             raw = data.get("listings")
             if isinstance(raw, list):
+                if i == _tool_result_message_index(messages, "rental_search"):
+                    return _get_master_listings_from_messages(messages)  # all cities searched
                 return raw
         if isinstance(data, dict) and "error" in data:
             continue
@@ -665,34 +668,64 @@ def _get_current_listings_from_messages(messages: list[dict]) -> list[dict]:
     return []
 
 
-def _get_listings_from_tool(messages: list[dict], tool_name: str) -> list[dict]:
-    """Return listings from the most recent result of a specific tool, identified by tool_call_id mapping."""
-    id_to_name: dict[str, str] = {}
-    for msg in messages:
-        if msg.get("role") != "assistant":
+def _working_searches(messages: list[dict], index: int) -> list[tuple[dict, list[dict]]]:
+    """Filters and homes of each rental_search made by ``messages[index]``, failures left out.
+
+    There are several when the assistant searched several cities at once.
+    """
+    results: dict[str | None, str] = {}
+    for later in messages[index + 1 :]:
+        if later.get("role") != "tool":
+            break
+        results[later.get("tool_call_id")] = later.get("content") or "{}"
+    searches = []
+    for tc in messages[index].get("tool_calls") or []:
+        fn = tc.get("function") or {}
+        if fn.get("name") != "rental_search":
             continue
-        for tc in msg.get("tool_calls") or []:
-            tc_id = tc.get("id")
-            name = (tc.get("function") or {}).get("name")
-            if tc_id and name:
-                id_to_name[tc_id] = name
-    for msg in reversed(messages):
-        if msg.get("role") != "tool":
-            continue
-        if id_to_name.get(msg.get("tool_call_id")) != tool_name:
+        homes: object = []
+        if tc.get("id") in results:
+            try:
+                data = json.loads(results[tc.get("id")])
+            except (json.JSONDecodeError, TypeError):
+                data = None
+            homes = data.get("listings") if isinstance(data, dict) else None
+        if not isinstance(homes, list):
             continue
         try:
-            data = json.loads(msg.get("content") or "{}")
-        except (json.JSONDecodeError, TypeError):
-            continue
-        if isinstance(data, dict) and isinstance(data.get("listings"), list):
-            return data["listings"]
+            filters = json.loads(fn.get("arguments") or "{}").get("filters")
+        except (json.JSONDecodeError, TypeError, AttributeError):
+            filters = None
+        searches.append((filters if isinstance(filters, dict) else {}, homes))
+    return searches
+
+
+def _last_working_searches(messages: list[dict]) -> list[tuple[dict, list[dict]]]:
+    """The searches the current homes came from."""
+    for i in range(len(messages) - 1, -1, -1):
+        if searches := _working_searches(messages, i):
+            return searches
     return []
 
 
+def _combined_filters(searches: list[tuple[dict, list[dict]]]) -> dict:
+    """One set of filters for searches made together: the last one's, with every location."""
+    combined = dict(searches[-1][0])
+    locations: list[str] = []
+    for filters, _ in searches:
+        location = filters.get("location") or []
+        locations += [x for x in ([location] if isinstance(location, str) else location) if x not in locations]
+    if len(searches) > 1 and len(locations) > 1:
+        combined["location"] = locations
+    return combined
+
+
 def _get_master_listings_from_messages(messages: list[dict]) -> list[dict]:
-    """Return listings from the most recent rental_search result (the master set)."""
-    return _get_listings_from_tool(messages, "rental_search")
+    """Return the homes of the latest search (the master set), from every city it covered."""
+    homes: list[dict] = []
+    for _, found in _last_working_searches(messages):
+        homes = _merge_listing_dicts(homes, found) if homes else found
+    return homes
 
 
 _STRUCTURAL_CRITERIA_KEYS = (
@@ -713,7 +746,7 @@ def _get_active_search_criteria_from_messages(messages: list[dict]) -> dict:
     search_criteria_to_text_blob() query used by score_listings_by_preferences /
     analyze_listing_preferences.
 
-    location and listing_type always come from the most recent rental_search call, since
+    location and listing_type always come from the most recent rental_search that worked, since
     filter_listings never carries either (it only narrows bed/bath/sqft/price/house_categories). Bed/bath/sqft/
     price/house_categories start from that same rental_search call's own filters, then get overlaid — per
     field, not wholesale — by any later filter_listings call(s) that explicitly supply that
@@ -730,32 +763,30 @@ def _get_active_search_criteria_from_messages(messages: list[dict]) -> dict:
     criteria: dict = {"location": None, "listing_type": None}
     for key in _STRUCTURAL_CRITERIA_KEYS:
         criteria[key] = None
-    for msg in messages:
+    for i, msg in enumerate(messages):
         if msg.get("role") != "assistant":
             continue
+        if searches := _working_searches(messages, i):
+            # A new search fully resets everything, including location/listing_type.
+            filters = _combined_filters(searches)
+            loc = filters.get("location")
+            criteria = {
+                "location": location_as_display(loc) if loc else None,
+                "listing_type": filters.get("listing_type"),
+            }
+            for key in _STRUCTURAL_CRITERIA_KEYS:
+                criteria[key] = filters.get(key)
         for tc in msg.get("tool_calls") or []:
             fn = tc.get("function") or {}
-            name = fn.get("name")
-            if name not in ("rental_search", "filter_listings"):
+            if fn.get("name") != "filter_listings":
                 continue
             try:
                 args = json.loads(fn.get("arguments") or "{}")
             except (json.JSONDecodeError, TypeError):
                 args = {}
-            if name == "rental_search":
-                # A new search fully resets everything, including location/listing_type.
-                filters = args.get("filters") or {}
-                loc = filters.get("location")
-                criteria = {
-                    "location": location_as_display(loc) if loc else None,
-                    "listing_type": filters.get("listing_type"),
-                }
-                for key in _STRUCTURAL_CRITERIA_KEYS:
-                    criteria[key] = filters.get(key)
-            else:
-                for key in _STRUCTURAL_CRITERIA_KEYS:
-                    if args.get(key) is not None:
-                        criteria[key] = args[key]
+            for key in _STRUCTURAL_CRITERIA_KEYS:
+                if args.get(key) is not None:
+                    criteria[key] = args[key]
     return criteria
 
 
@@ -779,23 +810,10 @@ def _get_parsed_proximity_rules_from_messages(messages: list[dict]) -> list[dict
 
 
 def get_last_rental_search_filters(messages: list[dict]) -> dict | None:
-    """Return the filters dict from the most recent rental_search tool call, or None."""
-    last: dict | None = None
-    for msg in messages:
-        if msg.get("role") != "assistant":
-            continue
-        for tc in msg.get("tool_calls") or []:
-            fn = tc.get("function") or {}
-            if fn.get("name") != "rental_search":
-                continue
-            try:
-                args = json.loads(fn.get("arguments") or "{}")
-            except (json.JSONDecodeError, TypeError):
-                args = {}
-            filters = args.get("filters")
-            if isinstance(filters, dict) and filters:
-                last = dict(filters)
-    return last
+    """Return the filters the current homes were fetched with, or None. Failed searches,
+    which left those homes in place, do not count."""
+    searches = _last_working_searches(messages)
+    return (_combined_filters(searches) or None) if searches else None
 
 
 def _splice_apply_before_ask_user(
@@ -1771,6 +1789,7 @@ def _after_search(
         "search_master": homes,
         "display_source": "search",
         "last_sort_by": None,
+        "fetched": True,
     }
 
 
@@ -1940,6 +1959,7 @@ def _run_agent_step_events_body(
 ) -> Iterator[dict]:
     """Inner agent-step generator; caller owns run_id lifecycle."""
     last_listing_state: dict | None = None
+    fetched = False  # whether this step has fetched any homes
     seq = 0
     workflow = SearchWorkflowEmitter(progress)
     while True:
@@ -2118,6 +2138,7 @@ def _run_agent_step_events_body(
                                 if isinstance(search_filters, dict) and search_filters:
                                     last_scrape_filters = dict(search_filters)
                             batch_search_count += 1
+                            fetched = True
                             current_listings = master_listings
                             display_source = "search"
                             remaining_searches = sum(
@@ -2303,6 +2324,7 @@ def _run_agent_step_events_body(
                             "search_master": master_listings or [],
                             "display_source": resolved_display_source,
                             "last_sort_by": last_sort_by,
+                            "fetched": fetched,
                         }
                         ask_user_payload = {
                             "tool_call_id": tc["id"],
@@ -2341,6 +2363,7 @@ def _run_agent_step_events_body(
                 # last_sort_by is already carried forward incrementally above (seeded from
                 # history, mutated only by order-defining tools), so no extra fallback needed here.
                 "last_sort_by": last_sort_by,
+                "fetched": fetched,
             }
             messages = messages + [assistant_msg] + tool_results
             if pending_apply_result and pending_apply_result.applied:

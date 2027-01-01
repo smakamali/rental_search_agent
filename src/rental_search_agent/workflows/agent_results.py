@@ -81,7 +81,6 @@ def apply_agent_result(
         state = replace(state, master_list=listing_state.get("master_list") or [])
     if "search_master" not in listing_state:
         return replace(state, search_master=state.raw_listings())
-    homes = listing_state.get("search_master") or []
-    if saved_prefs is not None and homes != state.search_master:
+    if saved_prefs is not None and listing_state.get("fetched"):
         state = replace(state, fetched_prefs=fetch_preferences(saved_prefs))
-    return replace(state, search_master=homes)
+    return replace(state, search_master=listing_state.get("search_master") or [])
