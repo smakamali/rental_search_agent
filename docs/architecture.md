@@ -77,6 +77,7 @@ Conversation tool-result messages are the durable source for reconstructing list
 | `server.py` | FastMCP stdio server wrapping domain operations |
 | `streamlit_app.py` | Chat UI, auth sidebar, Search Preferences, session wiring |
 | `streamlit_results.py` | Results table / map presentation |
+| `streamlit_running_search.py` | Keeps a search's results when a click stops the script running it |
 | `listing_display.py` | Facts about one listing for display (price, rank, match, commute); no UI library |
 | `workflows/state.py` | `SearchState`: one search and its conversation as a plain value |
 | `workflows/display.py` | Which homes to show and in what order (commute limit, default match sort) |

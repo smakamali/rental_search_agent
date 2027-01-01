@@ -77,7 +77,7 @@ def run_preference_search(
 
     Bind ``session_runtime`` first and keep the whole run on one thread. ``checkpoint`` is
     called with a state worth saving if the run is cut short: once the search is counted,
-    and again once the homes are fetched.
+    and again once the homes are fetched or the fetch has failed.
     """
     save = checkpoint or (lambda _state: None)
     invoke_progress(progress, STAGE_PREPARE, PHASE_START)
@@ -140,10 +140,10 @@ def _fetch_and_rank(
             resp = search(filters)
     except SearchBackendError as e:
         logger.warning("Sidebar search backend failure: %s", e)
-        return _failed(state, str(e), progress)
+        return _failed(state, str(e), progress, save)
     except Exception as e:
         logger.warning("Sidebar search failed: %s", e, exc_info=True)
-        return _failed(state, f"Search failed: {e}", progress)
+        return _failed(state, f"Search failed: {e}", progress, save)
 
     set_has_results(True)
     data = resp.model_dump()
@@ -155,6 +155,11 @@ def _fetch_and_rank(
         state,
         messages=state.messages + make_rental_search_tool_messages(raw_filters, data),
         search_master=listings,
+        display_list=listings,
+        master_list=listings,
+        display_source="search",
+        last_sort_by=None,
+        warnings=[],
         fetched_prefs=fetch_preferences(new_prefs),
     )
     save(state)
@@ -177,10 +182,12 @@ def _fetch_and_rank(
 
 
 def _failed(
-    state: SearchState, warning: str, progress: ProgressCallback | None
+    state: SearchState, warning: str, progress: ProgressCallback | None, save: Checkpoint
 ) -> PreferenceSearchOutcome:
+    state = replace(state, warnings=[warning])
+    save(state)
     invoke_progress(progress, STAGE_SEARCH, PHASE_END, False)
-    return PreferenceSearchOutcome("failed", "scrape", replace(state, warnings=[warning]))
+    return PreferenceSearchOutcome("failed", "scrape", state)
 
 
 def _rerank(

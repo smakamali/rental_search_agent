@@ -138,7 +138,9 @@ def test_interrupted_second_search_recovers_the_new_homes_not_the_old():
     ):
         run(old, burnaby, previous=PREFS, checkpoint=saved.append)
     assert len(saved[-1].raw_listings()) == 3
-    assert saved[-1].display_list == old.display_list  # the screen keeps its last ranked results
+    # What was fetched is shown, unranked, so the screen matches the homes on hand.
+    assert saved[-1].display_list == saved[-1].master_list == saved[-1].search_master
+    assert (saved[-1].display_source, saved[-1].last_sort_by) == ("search", None)
     with patch(MODULE + "search") as search:
         again = run(saved[-1], burnaby, previous=burnaby)
     search.assert_not_called()

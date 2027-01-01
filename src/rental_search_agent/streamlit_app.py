@@ -1,6 +1,9 @@
 """Streamlit chat UI for the rental search agent. Uses run_agent_step_events from client."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 import streamlit as st
@@ -79,6 +82,7 @@ from rental_search_agent.streamlit_results import (
     normalize_results_view,
     render_search_results,
 )
+from rental_search_agent.streamlit_running_search import RunningSearch
 from rental_search_agent.workflows.agent_results import (
     answer_question,
     append_user_message,
@@ -94,6 +98,11 @@ from rental_search_agent.workflows.preference_search import (
 from rental_search_agent.workflows.state import SearchState
 
 logger = logging.getLogger(__name__)
+
+INTERRUPTED_SEARCH_WARNING = (
+    "That search was interrupted, so these homes may not be ranked yet. "
+    "Press Search to rank them."
+)
 
 
 def _preferences_block(prefs: dict) -> str:
@@ -153,6 +162,42 @@ def _write_search_state(state: SearchState) -> None:
     st.session_state["pending_ask"] = state.pending_ask
     st.session_state["anon_searches_used"] = state.searches_used
     st.session_state["fetched_prefs"] = state.fetched_prefs
+
+
+@contextmanager
+def _running_search() -> Iterator[RunningSearch]:
+    """Hold a search's results where a click that stops this script cannot lose them."""
+    running = RunningSearch()
+    st.session_state["_running_search"] = running
+    try:
+        yield running
+    finally:
+        running.done.set()
+
+
+def _store_finished(running: RunningSearch, state: SearchState) -> None:
+    running.finish(state)  # first: storing it in the session can itself be interrupted
+    _write_search_state(state)
+    st.session_state["_running_search"] = None
+
+
+def _recover_interrupted_search() -> None:
+    """Store what an earlier run found before a click stopped it, waiting if it is still going."""
+    running = st.session_state.get("_running_search")
+    if running is None:
+        return
+    if not running.done.is_set():
+        st.toast("Finishing the search that is already running...", duration="long")
+        while not running.done.wait(0.25):
+            # Reading the session lets another click stop this script; the next run waits instead.
+            st.session_state.get("_running_search")
+    state = running.state
+    if state is not None:
+        if not running.complete and state.search_master != _read_search_state().search_master:
+            state = replace(state, warnings=[INTERRUPTED_SEARCH_WARNING])
+        _write_search_state(state)
+        st.session_state["messages"][0] = {"role": "system", "content": _build_system_content()}
+    st.session_state["_running_search"] = None
 
 
 def _bind_runtime() -> Principal:
@@ -1358,17 +1403,16 @@ def _run_sidebar_search(
         searches_used=state.searches_used,
         has_results=state.has_results(),
     )
-    # A click during the run stops this script, so the workflow's checkpoints are saved
-    # as they happen.
-    outcome = run_preference_search(
-        state,
-        new_prefs,
-        previous_prefs,
-        policy=policy,
-        progress=progress,
-        checkpoint=_write_search_state,
-    )
-    _write_search_state(outcome.state)
+    with _running_search() as running:
+        outcome = run_preference_search(
+            state,
+            new_prefs,
+            previous_prefs,
+            policy=policy,
+            progress=progress,
+            checkpoint=running.save,
+        )
+        _store_finished(running, outcome.state)
 
 
 def _render_preferences_sidebar() -> None:
@@ -1688,6 +1732,8 @@ def main() -> None:
 
 
 def _main_body() -> None:
+    # Before anything else reads or changes the search, this run's own click included.
+    _recover_interrupted_search()
     principal = _bind_runtime()
     _handle_auth_transition(principal)
     principal = _bind_runtime()
