@@ -30,6 +30,7 @@ export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { apiKey: str
         defaultCenter={{ lat: 49.25, lng: -123.06 }}
         defaultZoom={11}
         styles={STYLES}
+        reuseMaps // each new map is a charge, and the two views would each make one
         disableDefaultUI
         zoomControl
         clickableIcons={false}

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { Home } from "@/api/types";
 import { CriterionText } from "@/components/criterion-mark";
 import { reasons } from "@/lib/criteria";
@@ -6,13 +7,16 @@ import { addressParts, factsLine, money } from "@/lib/format";
 export const CARD_WIDTH = 390;
 
 /** Cut into the map's lower-left corner. */
-export function SelectedCard({ home, action }: { home: Home; action?: React.ReactNode }) {
+export function SelectedCard({ home, hidden, children }: { home: Home; hidden: boolean; children: React.ReactNode }) {
   const { street, locality } = addressParts(home);
   return (
     <section
       aria-label="Selected home"
       style={{ width: CARD_WIDTH }}
-      className="absolute -bottom-px -left-px z-30 hidden gap-1.5 rounded-tr-panel border-t border-r bg-white pt-4 pr-6 pb-1 laptop:grid"
+      className={cn(
+        "absolute -bottom-px -left-px z-30 hidden gap-1.5 rounded-tr-panel border-t border-r bg-white pt-4 pr-6 pb-1",
+        !hidden && "laptop:grid",
+      )}
     >
       <h2 className="text-title text-balance">
         {home.rank}. {street}
@@ -33,7 +37,7 @@ export function SelectedCard({ home, action }: { home: Home; action?: React.Reac
           </span>
           <span className="text-soft">{home.match_pct === null ? "No match score" : `${home.match_pct}% match`}</span>
         </p>
-        {action}
+        {children}
       </div>
     </section>
   );

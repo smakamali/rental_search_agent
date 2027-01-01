@@ -1,8 +1,8 @@
 import Link from "next/link";
 
-export function Header({ children }: { children?: React.ReactNode }) {
+export function Header({ children, inert }: { children?: React.ReactNode; inert?: boolean }) {
   return (
-    <header className="flex min-h-14 flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 laptop:px-6 laptop:pt-3">
+    <header inert={inert} className="flex min-h-14 flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 laptop:px-6 laptop:pt-3">
       <Link href="/search" className="rounded-small text-lead font-extrabold tracking-tight">
         Home search
       </Link>

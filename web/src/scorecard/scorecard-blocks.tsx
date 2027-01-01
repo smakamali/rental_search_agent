@@ -3,6 +3,7 @@
 import { CriterionText } from "@/components/criterion-mark";
 import { Photo } from "@/components/photo";
 import { criterion, criterionCell, scorecardColumns } from "@/lib/criteria";
+import { opens } from "@/details/use-details";
 import { addressParts } from "@/lib/format";
 import { MatchCell, PriceCell, SizeCell } from "./cells";
 import type { ScorecardListProps } from "./scorecard-table";
@@ -18,7 +19,7 @@ export function ScorecardBlocks({ homes, onPick }: Pick<ScorecardListProps, "hom
           <article key={home.id} aria-label={`${home.rank}. ${street}`} className="grid gap-3 border-b py-4">
             <button
               type="button"
-              data-home={home.id}
+              {...opens(home.id)}
               onClick={() => onPick(home.id)}
               className="grid grid-cols-[1.75rem_5rem_minmax(0,1fr)] items-center gap-3 rounded-small text-left"
             >

@@ -3,6 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { useSearchClient } from "@/api/client";
+import { DetailsPanel } from "@/details/details-panel";
+import { useDetails } from "@/details/use-details";
+import { useIsLaptop } from "@/lib/use-is-laptop";
 import { sortHomes } from "@/lib/sort";
 import { COOKIES, type PinLabel, type View, workspaceReducer } from "@/lib/workspace-state";
 import { MapView } from "@/map-view/map-view";
@@ -27,7 +30,14 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
   }, [homes]);
   const sorted = useMemo(() => sortHomes(homes ?? [], state.sort), [homes, state.sort]);
 
-  const select = useCallback((homeId: string) => dispatch({ type: "select", id: homeId }), []);
+  const details = useDetails(id);
+  const { openId, open } = details;
+  const laptop = useIsLaptop();
+  // The address decides which home is open, and the open home is the selected one.
+  useEffect(() => {
+    if (openId && homes?.some((home) => home.id === openId)) dispatch({ type: "select", id: openId });
+  }, [openId, homes]);
+  const select = useCallback((homeId: string) => (openId === null ? dispatch({ type: "select", id: homeId }) : open(homeId)), [openId, open]);
   const hover = useCallback((homeId: string | null) => dispatch({ type: "hover", id: homeId }), []);
   const setView = useCallback((next: View) => {
     remember(COOKIES.view, next);
@@ -44,22 +54,24 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
   const bar = homes && (
     <ResultsBar homes={homes} listingType={type} sort={state.sort} onSort={(sort) => dispatch({ type: "setSort", sort })} stacked={state.view === "map"} />
   );
+  const covered = openId !== null && !laptop; // details fill a phone
   const shared = homes && {
     homes: sorted,
     listingType: type,
     map: { label: state.pinLabel, onLabel: setPinLabel, hotId: state.hotId, onSelect: select },
     bar,
     selectedId: state.selectedId,
-    onPick: select,
     onHover: hover,
+    details,
   };
 
   return (
     <div className="flex h-dvh flex-col">
-      <Header>
+      <Header inert={covered}>
         <ViewSwitch view={state.view} onView={setView} className="max-laptop:hidden" />
       </Header>
-      <main className="flex min-h-0 flex-1 flex-col gap-3 laptop:px-6 laptop:pb-3">
+      <div className="flex min-h-0 flex-1 laptop:gap-4 laptop:px-6 laptop:pb-3">
+      <main inert={covered} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
         {search.warnings.length > 0 && (
           <div className="px-4 laptop:px-0">
             <Warnings warnings={search.warnings} />
@@ -77,9 +89,11 @@ export function Workspace({ id, view, pinLabel }: { id: string; view: View; pinL
             <NoResults />
           </>
         )}
-        {shared && homes.length > 0 && (state.view === "map" ? <MapView {...shared} /> : <Scorecard {...shared} />)}
+        {shared && homes.length > 0 && (state.view === "map" ? <MapView {...shared} onPick={select} /> : <Scorecard {...shared} />)}
       </main>
-      <div className="flex border-t px-4 py-2 laptop:hidden">
+      {homes && openId !== null && <DetailsPanel home={homes.find((home) => home.id === openId)} onClose={details.close} />}
+      </div>
+      <div inert={covered} className="flex border-t px-4 py-2 laptop:hidden">
         <ViewSwitch view={state.view} onView={setView} className="flex-1" />
       </div>
     </div>

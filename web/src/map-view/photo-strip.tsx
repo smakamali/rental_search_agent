@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { Home } from "@/api/types";
 import { Photo } from "@/components/photo";
+import { opens } from "@/details/use-details";
 import { addressParts, formatPinPrice } from "@/lib/format";
 import { useIsLaptop } from "@/lib/use-is-laptop";
 
@@ -39,6 +40,7 @@ export function PhotoStrip({
             <button
               type="button"
               aria-pressed={selected}
+              {...(laptop ? {} : opens(home.id))}
               onClick={() => onPick(home.id)}
               onMouseEnter={() => onHover(home.id)}
               onMouseLeave={() => onHover(null)}

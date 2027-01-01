@@ -7,6 +7,7 @@ import type { Home, ListingType } from "@/api/types";
 import { CriterionText } from "@/components/criterion-mark";
 import { Photo } from "@/components/photo";
 import { criterion, criterionCell, scorecardColumns } from "@/lib/criteria";
+import { opens } from "@/details/use-details";
 import { addressParts, priceWord } from "@/lib/format";
 import { MatchCell, PriceCell, SizeCell } from "./cells";
 
@@ -34,7 +35,7 @@ function useColumns(homes: Home[], listingType: ListingType, onPick: (id: string
             return (
               <button
                 type="button"
-                data-home={home.id}
+                {...opens(home.id)}
                 onClick={(event) => {
                   event.stopPropagation(); // the row does the same
                   onPick(home.id);

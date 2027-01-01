@@ -1,6 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import type { Home, ListingType } from "@/api/types";
+import { Button } from "@/components/ui/button";
+import { opens, type useDetails } from "@/details/use-details";
 import { useIsLaptop } from "@/lib/use-is-laptop";
 import { HomeMap } from "@/map/home-map";
 import { PhotoStrip } from "./photo-strip";
@@ -15,6 +18,7 @@ export function MapView({
   selectedId,
   onPick,
   onHover,
+  details,
 }: {
   /** In the order they are sorted. */
   homes: Home[];
@@ -24,6 +28,7 @@ export function MapView({
   selectedId: string | null;
   onPick: (id: string) => void;
   onHover: (id: string | null) => void;
+  details: ReturnType<typeof useDetails>;
 }) {
   const laptop = useIsLaptop();
   const selected = homes.find((home) => home.id === selectedId);
@@ -35,14 +40,22 @@ export function MapView({
           homes={homes}
           listingType={listingType}
           selectedId={selectedId}
-          inset={laptop && selected ? CARD_WIDTH : 0}
+          inset={laptop && selected && !details.openId ? CARD_WIDTH : 0}
           className="h-full border-y laptop:rounded-panel laptop:border"
         />
-        {selected && <SelectedCard home={selected} />}
+        {selected && (
+          <SelectedCard home={selected} hidden={details.openId !== null}>
+            <Button asChild>
+              <Link href={details.href(selected.id)} scroll={false} onClick={details.opening} {...opens(selected.id)}>
+                See details
+              </Link>
+            </Button>
+          </SelectedCard>
+        )}
       </div>
       <div className="grid shrink-0 gap-1 pt-2 laptop:grid-cols-[170px_minmax(0,1fr)] laptop:gap-4 laptop:pt-0">
         <div className="px-4 laptop:grid laptop:px-0">{bar}</div>
-        <PhotoStrip homes={homes} selectedId={selectedId} onPick={onPick} onHover={onHover} />
+        <PhotoStrip homes={homes} selectedId={selectedId} onPick={laptop ? onPick : details.open} onHover={onHover} />
       </div>
     </div>
   );
