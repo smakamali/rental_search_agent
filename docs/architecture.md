@@ -82,6 +82,7 @@ Conversation tool-result messages are the durable source for reconstructing list
 | `workflows/display.py` | Which homes to show and in what order (commute limit, default match sort) |
 | `workflows/preference_search.py` | Search from saved preferences: fetch or re-rank, with guest limits and progress |
 | `workflows/agent_results.py` | System message, user messages and answers, and applying an assistant turn's results |
+| `workflows/analysis.py` | What to compare a listing with, and running that analysis |
 | `streamlit_analysis.py` / `analysis_view.py` / `display_format.py` | Analyze UI and formatting |
 | `adapter.py` | Multi-city fan-out, merge, dedupe |
 | `backends/apify_realtor_ca.py` | Apify actor runs, retries, map dataset → `Listing` |

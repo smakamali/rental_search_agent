@@ -7,8 +7,6 @@ import streamlit as st
 
 from rental_search_agent.api_config import has_api_credentials
 from rental_search_agent.client import (
-    _get_active_search_criteria_from_messages,
-    _get_parsed_proximity_rules_from_messages,
     _load_env_file,
     _make_llm_client,
     get_last_rental_search_filters,
@@ -24,7 +22,6 @@ from rental_search_agent.display_format import (
     proximity_chips_from_text,
     safe_http_url as _safe_http_url,
 )
-from rental_search_agent.listing_analysis import analyze_listing_against_preferences
 from rental_search_agent.search_progress import PROGRESS_CSS
 from rental_search_agent.streamlit_progress import (
     SearchProgressPanel,
@@ -36,16 +33,12 @@ from rental_search_agent.streamlit_progress import (
 from rental_search_agent.preferred_directions import (
     CANONICAL_DIRECTIONS,
     DIRECTION_LABELS,
-    format_facing_suffix,
     parse_preferred_directions,
     serialize_preferred_directions,
 )
 from rental_search_agent.preference_resolution import (
     PREF_KEYS,
-    is_placeholder_qualitative,
-    merge_chat_over_stored,
     preferences_block as _shared_preferences_block,
-    stored_prefs_to_effective,
 )
 from rental_search_agent.preference_store import (
     LOCAL_USER_ID,
@@ -92,6 +85,7 @@ from rental_search_agent.workflows.agent_results import (
     apply_agent_result,
     build_system_content,
 )
+from rental_search_agent.workflows.analysis import prepare_analysis, run_analysis
 from rental_search_agent.workflows.display import listings_for_display
 from rental_search_agent.workflows.preference_search import (
     plan_preference_search,
@@ -1747,38 +1741,14 @@ def _main_body() -> None:
                     st.rerun()
         else:
             prefs = _sync_preferences_from_file()
-            qualitative = (prefs.get("qualitative_preferences") or "").strip()
-            proximity = (prefs.get("proximity_preferences") or "").strip()
-            facing = format_facing_suffix(
-                parse_preferred_directions(prefs.get("preferred_directions"))
-            )
-            preferences_text = qualitative
-            if proximity:
-                preferences_text = (
-                    f"{preferences_text}\n\nProximity: {proximity}".strip()
-                    if preferences_text
-                    else f"Proximity: {proximity}"
-                )
-            if facing:
-                preferences_text = (
-                    f"{preferences_text}\n\n{facing}".strip()
-                    if preferences_text
-                    else facing
-                )
-            if not preferences_text:
-                # Allow analyze when any score-relevant stored preference exists
-                from rental_search_agent.preference_resolution import stored_prefs_to_effective
-
-                if not stored_prefs_to_effective(prefs).has_score_relevant_prefs():
-                    with st.expander("Analysis result", expanded=True):
-                        st.warning("Set Search Preferences in the sidebar first, then click Analyze again.")
-                        if st.button("Close analysis", key="close_analysis_prefs"):
-                            _clear_analysis_selection()
-                            st.rerun()
-                    preferences_text = ""
-                else:
-                    preferences_text = "Match my search preferences"
-            if preferences_text:
+            inputs = prepare_analysis(prefs, st.session_state.get("messages") or [])
+            if inputs is None:
+                with st.expander("Analysis result", expanded=True):
+                    st.warning("Set Search Preferences in the sidebar first, then click Analyze again.")
+                    if st.button("Close analysis", key="close_analysis_prefs"):
+                        _clear_analysis_selection()
+                        st.rerun()
+            else:
                 messages = st.session_state["messages"]
                 current_count = len(messages)
                 if st.session_state.get("chat_summary_message_count") != current_count:
@@ -1789,40 +1759,13 @@ def _main_body() -> None:
                         st.session_state["analysis_result"] = {}
                     st.rerun()
                 conversation_context = st.session_state.get("chat_summary") or ""
-                chat_messages = st.session_state.get("messages") or []
-                search_criteria = _get_active_search_criteria_from_messages(chat_messages)
-                proximity_rules = _get_parsed_proximity_rules_from_messages(chat_messages)
-                chat = dict(search_criteria or {})
-                if qualitative and not is_placeholder_qualitative(qualitative):
-                    chat["qualitative_preferences"] = qualitative
-                effective = merge_chat_over_stored(prefs, chat)
-                if is_placeholder_qualitative(effective.qualitative_preferences):
-                    effective = effective.model_copy(update={"qualitative_preferences": ""})
                 if analyze_listing_id not in analysis_result:
                     with st.spinner("Analyzing listing..."):
-                        try:
-                            result = analyze_listing_against_preferences(
-                                analyze_listing,
-                                preferences_text,
-                                conversation_context=conversation_context or None,
-                                stored_prefs=prefs,
-                                chat_criteria=chat,
-                                proximity_rules=proximity_rules or [],
-                                effective_prefs=effective,
-                            )
-                            st.session_state.setdefault("analysis_result", {})[
-                                analyze_listing_id
-                            ] = result
-                        except Exception as e:
-                            logger.warning(
-                                "Listing analysis failed listing_id=%s: %s",
-                                analyze_listing_id,
-                                e,
-                                exc_info=True,
-                            )
-                            st.session_state.setdefault("analysis_result", {})[
-                                analyze_listing_id
-                            ] = {"error": str(e)}
+                        st.session_state.setdefault("analysis_result", {})[
+                            analyze_listing_id
+                        ] = run_analysis(
+                            analyze_listing, inputs, conversation_context=conversation_context
+                        )
                     st.rerun()
                 result = st.session_state["analysis_result"].get(analyze_listing_id)
                 if result and isinstance(result, dict):
@@ -1839,7 +1782,7 @@ def _main_body() -> None:
                                 analyze_listing,
                                 result,
                                 on_close=_close_analysis,
-                                preferred_directions=effective.preferred_directions,
+                                preferred_directions=inputs.effective_prefs.preferred_directions,
                             )
 
     pending_pref = st.session_state.get("_pending_pref_search")
