@@ -1,0 +1,13 @@
+import Link from "next/link";
+
+export function Header({ children }: { children?: React.ReactNode }) {
+  return (
+    <header className="flex min-h-14 flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 laptop:px-6 laptop:pt-3">
+      <Link href="/search" className="rounded-small text-lead font-extrabold tracking-tight">
+        Home search
+      </Link>
+      {children}
+      <p className="ml-auto rounded-small bg-hover px-2.5 py-1 text-small font-medium">Sample homes</p>
+    </header>
+  );
+}
