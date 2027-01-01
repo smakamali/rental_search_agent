@@ -339,6 +339,9 @@ def fill_empty_stored_from_chat(
             continue  # never overwrite non-empty stored
         if isinstance(value, bool):
             out[key] = "true" if value else "false"
+        elif isinstance(value, float) and value.is_integer():
+            # "3000", as the form saves it. "3000.0" would look like a changed search.
+            out[key] = str(int(value))
         else:
             out[key] = str(value)
     if partial.get("preferred_directions") and not (out.get("preferred_directions") or "").strip():

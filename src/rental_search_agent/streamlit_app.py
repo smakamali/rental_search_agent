@@ -1,10 +1,11 @@
 """Streamlit chat UI for the rental search agent. Uses run_agent_step_events from client."""
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import streamlit as st
 
@@ -255,6 +256,7 @@ def _reset_session_for_identity_change() -> None:
     st.session_state["pending_chat_prompt"] = None
     st.session_state["_pending_pref_search"] = None
     st.session_state["_pending_agent_step"] = False
+    st.session_state["_prefs_in_form"] = None  # refill every box from the cleared preferences
 
 
 def _handle_auth_transition(principal: Principal) -> None:
@@ -1442,10 +1444,59 @@ def _run_sidebar_search(
         _store_finished(running, outcome.state)
 
 
+# Each form box: its preference, and how the saved text is shown in it.
+_FORM_BOXES: dict[str, tuple[str, Callable[[str], Any]]] = {
+    "pref_location": ("location", str),
+    "pref_listing_mode": ("listing_type", lambda v: "Buy" if v == "for_sale" else "Rent"),
+    "pref_budget_max": ("budget_max", format_budget_input),
+    "pref_min_bedrooms": ("min_bedrooms", str),
+    "pref_max_bedrooms": ("max_bedrooms", str),
+    "pref_min_bathrooms": ("min_bathrooms", str),
+    "pref_require_den": ("require_den", lambda v: v.lower() in ("1", "true", "yes", "y", "on")),
+    "pref_min_sqft": ("min_sqft", str),
+    "pref_proximity": ("proximity_preferences", str),
+    "pref_preferred_directions": ("preferred_directions", parse_preferred_directions),
+    "pref_qualitative": ("qualitative_preferences", str),
+}
+
+
+def _saved_text(prefs: dict, key: str) -> str:
+    return str(prefs.get(key) or "").strip()
+
+
+def _sync_preferences_form(prefs: dict) -> None:
+    """Show preferences that were saved outside the form, for example by the assistant.
+
+    A box with a key keeps its own value between runs, so it does not notice such a change,
+    and the next Search would save the old value back. Boxes whose preference has not
+    changed, or that the user has just edited, are left alone. Must run before the boxes
+    are drawn.
+    """
+    last = st.session_state.get("_prefs_in_form") or {}
+    for box, (key, to_box) in _FORM_BOXES.items():
+        saved = _saved_text(prefs, key)
+        if box not in st.session_state or box not in last:
+            st.session_state[box] = to_box(saved)
+            continue
+        last_saved, last_value = last[box]
+        if saved != last_saved and st.session_state[box] == last_value:
+            st.session_state[box] = to_box(saved)
+    _mark_form_in_sync(prefs)
+
+
+def _mark_form_in_sync(prefs: dict) -> None:
+    """Remember each box's saved preference and what the box showed for it."""
+    st.session_state["_prefs_in_form"] = {
+        box: (_saved_text(prefs, key), st.session_state[box])
+        for box, (key, _) in _FORM_BOXES.items()
+    }
+
+
 def _render_preferences_sidebar() -> None:
     """Sidebar Search Preferences form. Contact/viewing fields stay persisted but hidden."""
     prefs = st.session_state.get("user_preferences") or {k: "" for k in PREF_KEYS}
     principal = current_principal()
+    _sync_preferences_form(prefs)
     pref_help = (
         "Preferences are defaults for search, filtering, and match scoring. "
         "Criteria stated in chat override these for the current search. "
@@ -1494,18 +1545,15 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Location & Type**")
                 location = st.text_input(
                     "Location",
-                    value=prefs.get("location", ""),
                     placeholder="e.g. Vancouver, BC"
                     + ("" if principal.is_guest else " or Metro Vancouver"),
                     key="pref_location",
                 )
                 if principal.is_guest:
                     st.caption("Tip: use a single city. Metro multi-city search unlocks after sign-in.")
-                saved_listing_type = str(prefs.get("listing_type") or "").strip()
                 listing_choice = st.segmented_control(
                     "Buy / Rent",
                     options=["Rent", "Buy"],
-                    default="Buy" if saved_listing_type == "for_sale" else "Rent",
                     key="pref_listing_mode",
                     label_visibility="collapsed",
                     width="stretch",
@@ -1515,7 +1563,6 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Property**")
                 budget = st.text_input(
                     "Budget max (CAD)",
-                    value=format_budget_input(prefs.get("budget_max", "")),
                     placeholder="e.g. $1,000,000",
                     key="pref_budget_max",
                 )
@@ -1523,32 +1570,26 @@ def _render_preferences_sidebar() -> None:
                 with col_beds[0]:
                     min_beds = st.text_input(
                         "Beds min",
-                        value=prefs.get("min_bedrooms", ""),
                         placeholder="e.g. 2",
                         key="pref_min_bedrooms",
                     )
                 with col_beds[1]:
                     max_beds = st.text_input(
                         "Beds max",
-                        value=prefs.get("max_bedrooms", ""),
                         placeholder="optional",
                         key="pref_max_bedrooms",
                     )
                 min_baths = st.text_input(
                     "Baths min",
-                    value=prefs.get("min_bathrooms", ""),
                     placeholder="e.g. 1.5",
                     key="pref_min_bathrooms",
                 )
                 require_den = st.checkbox(
                     "Require den",
-                    value=str(prefs.get("require_den") or "").strip().lower()
-                    in ("1", "true", "yes", "y", "on"),
                     key="pref_require_den",
                 )
                 min_sqft = st.text_input(
                     "Size min (sq ft)",
-                    value=prefs.get("min_sqft", ""),
                     placeholder="e.g. 700",
                     key="pref_min_sqft",
                 )
@@ -1557,7 +1598,6 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Proximity**")
                 proximity = st.text_area(
                     "Proximity preferences",
-                    value=prefs.get("proximity_preferences", ""),
                     placeholder="e.g. 5 min to transit station\n30 min drive to 800 Burrard St",
                     key="pref_proximity",
                     label_visibility="collapsed",
@@ -1569,11 +1609,9 @@ def _render_preferences_sidebar() -> None:
 
             with st.container(border=True):
                 st.markdown("**Preferred direction(s)**")
-                saved_dirs = parse_preferred_directions(prefs.get("preferred_directions"))
                 preferred_dirs = st.multiselect(
                     "Preferred direction(s)",
                     options=list(CANONICAL_DIRECTIONS),
-                    default=saved_dirs,
                     format_func=lambda code: DIRECTION_LABELS.get(code, code),
                     key="pref_preferred_directions",
                     label_visibility="collapsed",
@@ -1588,7 +1626,6 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Amenities**")
                 qualitative = st.text_area(
                     "Amenities",
-                    value=prefs.get("qualitative_preferences", ""),
                     placeholder="e.g. balcony, storage, parking, gym, pet-friendly",
                     key="pref_qualitative",
                     label_visibility="collapsed",
@@ -1629,6 +1666,7 @@ def _render_preferences_sidebar() -> None:
                 )
                 previous = dict(prefs)
                 _commit_preferences(new_prefs)
+                _mark_form_in_sync(st.session_state["user_preferences"])
                 if searched:
                     _execute_preference_search(new_prefs, previous)
                 else:
