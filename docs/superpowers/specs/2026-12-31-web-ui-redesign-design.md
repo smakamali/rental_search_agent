@@ -203,20 +203,22 @@ During a search, show the five existing stages (prepare, search, calculate commu
 
 On 2027-01-01 you replaced the earlier Line direction with two designs the user can choose between: **Map**, based on the Window mockup, and **Scorecard**. The reference is `docs/superpowers/mockups/2027-01-01-map-and-scorecard/`. Where it differs from this document, this document wins. The mockup is throwaway: production code is written fresh.
 
-**Each view keeps the colours and type you saw (my call).** They are two sets of design tokens over the same components, so there is one button, one filter and one details panel in the code. Moving to one shared style later means changing tokens, not screens. The cost is that the app changes character when the user switches.
+**Both views use one theme, Graphite.** You chose it on 2027-01-01 from four options, replacing the separate colours each view had before. There is one set of design tokens, so the app keeps its character when the user switches and only the layout changes.
 
-| Role | Map | Scorecard |
-|---|---|---|
-| Page | White `#FFFFFF` | Yellow `#FFD84D`, with white panels |
-| Text, main action, switched-on controls, pins | Plum `#35122B` | Indigo `#1C1A3A` |
-| Selected pin, score bars | Pink `#C42E6B` | Blue `#2F4BFF` |
-| Secondary text | `#75596C` | `#5B5975` |
-| Control borders | `#98788B` | `#1C1A3A` |
-| Met / not met, always with an icon and a word | `#1C7A4F` / `#B52A4A` | `#08704A` / `#C02537` |
-| Type | Young Serif for names and headings, Figtree for the rest | Schibsted Grotesk throughout |
-| Corners | 22 px on the map and panels, 14 px on photos, pill controls | 14 px on panels, 10 px on controls |
+| Role | Value |
+|---|---|
+| Page and panels | White `#FFFFFF` |
+| Text, main action, switched-on controls, pins | Graphite `#17191C` |
+| Selected pin, route, score bars, focus ring | Blue `#1F55D6` |
+| Secondary text | `#5D6268` |
+| Dividers / control borders | `#E0E2E5` / `#85898F` |
+| Hover and highlighted areas | `#EFF2F7` |
+| Map water / land / parks | `#DFE5EA` / `#F8F8F8` / `#E6ECE4` |
+| Met / not met, always with an icon and a word | `#1A7048` / `#B3263A` |
+| Type | Figtree throughout |
+| Corners | 16 px on the map and panels, 14 px on photo cards, 10 px on controls |
 
-Fonts are self-hosted. Body text is 16 px and nothing is under 13 px. Pages outside the workspace use the Map style **(my call)**.
+Blue is the only accent: it marks what is selected and how well a home scores. Fonts are self-hosted. Body text is 16 px and nothing is under 13 px. Pages outside the workspace use the same theme.
 
 **What makes each one itself**
 
@@ -255,7 +257,7 @@ Reverse proxy ──── /api/* ───► FastAPI ───► Postgres ◄
 
 Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query for server data, TanStack Table for the Scorecard, and the Google Maps JavaScript API for the map.
 
-**Why Google for the map.** Travel times come from Google, and its terms do not allow Distance Matrix data to be used with a non-Google map. A Google map styled to each view keeps this simple. Using another map would mean replacing the travel-time source too.
+**Why Google for the map.** Travel times come from Google, and its terms do not allow Distance Matrix data to be used with a non-Google map. A Google map styled to the Graphite theme keeps this simple. Using another map would mean replacing the travel-time source too.
 
 API types are generated from FastAPI's OpenAPI schema; CI fails if they are stale.
 

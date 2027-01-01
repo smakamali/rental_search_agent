@@ -1,4 +1,4 @@
-/* Structure shared by both views. Colour, type and layout for each view live in app.html. */
+/* Structure shared by both views. The theme and each view's layout live in app.html. */
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;color-scheme:light;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);display:flex;flex-direction:column;overflow:hidden}
