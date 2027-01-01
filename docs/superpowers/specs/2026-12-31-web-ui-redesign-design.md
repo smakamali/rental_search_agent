@@ -122,7 +122,7 @@ A **Map | Scorecard** switch sits in the header. Both show the same search.
 ```
 
 - One row per home. Home, match score and price are always shown. Every other column is something the user asked for, such as commute, pets or direction, and size comes last.
-- Each cell says met, not met or not stated, with an icon and a word. Criteria that do not fit the width are reached by scrolling the table sideways, with the Home column fixed.
+- Each cell says met, close, not met or not stated, with an icon and a word. "Close" is the scorer's partial: up to 10% over budget or 25% over a trip limit. The scorer cannot tell "no pets" from a listing that does not mention pets, so both read "Not stated". Criteria that do not fit the width are reached by scrolling the table sideways, with the Home column fixed.
 - Hovering or focusing a row highlights its pin. Selecting it opens listing details over the map.
 
 **Both views**
@@ -425,15 +425,15 @@ Targets **(my call)**: the results page is usable within 2.5 seconds on a mid-ra
 
 Each ends in something that works. Each gets its own implementation plan.
 
-1. **Foundation.** Extract workflows; Streamlit runs on them unchanged.
+1. **Foundation.** Done. Extract workflows; Streamlit runs on them unchanged.
 2. **Look.** Done: Map and Scorecard.
-3. **API and worker.** Database, sign-in, invites, runs, limits, launch gate.
-4. **Core app.** Rent and purchase search, both views, progress, and phone layout.
+3. **Screens.** Both views, listing details, the search form and the phone layout, for rent and purchase, on sample homes. Plan: `docs/superpowers/plans/2027-01-01-web-screens.md`.
+4. **Service.** Database, sign-in, invites, runs, limits, launch gate, and the screens connected to real searches.
 5. **Full parity.** Chat, analysis, saved searches, export, account.
 6. **Beta.** Hosting, monitoring, security review, first invites.
 7. **Cleanup.** Remove Streamlit.
 
-Milestone 1 is next.
+Milestone 3 is next. On 2027-01-01 you chose to build the screens before the service.
 
 ## 15. Left to the builder
 
@@ -443,8 +443,8 @@ Exact endpoint names, component structure, indexes, animation details, and libra
 
 None block design approval or milestone 1.
 
-1. Google sign-in client for the new app. Needed for milestone 3.
-2. A browser key for Google Maps in your existing Google Cloud project, with a budget alert. Needed for milestone 4.
+1. Google sign-in client for the new app. Needed for milestone 4.
+2. A browser key for Google Maps in your existing Google Cloud project, with a budget alert. Wanted for milestone 3, where a plain stand-in map is used without it. Needed for milestone 4.
 3. Product name, domain and hosting provider. Needed for milestone 6.
 4. Privacy and terms text, with legal advice on the beta and on how long Google travel times may be kept. Needed for milestone 6.
 5. Contact with CREA or a brokerage partner. Start early, since it decides whether both rentals and sales can be part of the public product.
