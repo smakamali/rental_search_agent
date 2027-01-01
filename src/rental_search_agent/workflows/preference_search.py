@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -76,12 +77,15 @@ def run_preference_search(
     policy: CapabilityPolicy,
     progress: ProgressCallback | None = None,
     checkpoint: Checkpoint | None = None,
+    fetching: Callable[[], AbstractContextManager] = nullcontext,
 ) -> PreferenceSearchOutcome:
     """Fetch when the search itself changed, otherwise re-rank the homes already fetched.
 
     Bind ``session_runtime`` first and keep the whole run on one thread. ``checkpoint`` is
     called with a state worth saving if the run is cut short: once the search is counted,
-    and again once the homes are fetched or the fetch has failed.
+    and again once the homes are fetched or the fetch has failed. ``fetching`` is entered
+    around the part that costs money, charge and both checkpoints included; raise on entry
+    to call it off.
     """
     save = checkpoint or (lambda _state: None)
     invoke_progress(progress, STAGE_PREPARE, PHASE_START)
@@ -99,7 +103,11 @@ def run_preference_search(
         return _rejected(state, "scrape", [policy.scrape_denied_message()], progress)
     set_run_id(new_run_id())
     try:
-        return _fetch_and_rank(state, new_prefs, request.filters or {}, policy, progress, save)
+        with fetching():
+            fetched = _fetch(state, new_prefs, request.filters or {}, policy, progress, save)
+        if isinstance(fetched, PreferenceSearchOutcome):
+            return fetched
+        return _rank(fetched, new_prefs, progress)
     finally:
         clear_run_id()
 
@@ -114,14 +122,15 @@ def _rejected(
     return PreferenceSearchOutcome("rejected", kind, replace(state, warnings=list(warnings)))
 
 
-def _fetch_and_rank(
+def _fetch(
     state: SearchState,
     new_prefs: Mapping[str, Any],
     raw_filters: dict[str, Any],
     policy: CapabilityPolicy,
     progress: ProgressCallback | None,
     save: Checkpoint,
-) -> PreferenceSearchOutcome:
+) -> SearchState | PreferenceSearchOutcome:
+    """The state with the new homes, not ranked yet, or the outcome if there are none."""
     logger.info("Sidebar search start kind=scrape")
     try:
         filters = RentalSearchFilters.model_validate(raw_filters)
@@ -169,9 +178,15 @@ def _fetch_and_rank(
         fetched_prefs=fetch_preferences(new_prefs),
     )
     save(state)
+    logger.info("Sidebar scrape fetched total_count=%s", data.get("total_count"))
+    return state
 
+
+def _rank(
+    state: SearchState, new_prefs: Mapping[str, Any], progress: ProgressCallback | None
+) -> PreferenceSearchOutcome:
     result = apply_search_preferences(
-        listings, stored_prefs_to_effective(new_prefs), progress=progress, search_stage="close"
+        state.search_master, stored_prefs_to_effective(new_prefs), progress=progress, search_stage="close"
     )
     if result.warnings or result.skipped:
         logger.warning(
@@ -179,11 +194,7 @@ def _fetch_and_rank(
             result.warnings,
             result.skipped,
         )
-    logger.info(
-        "Sidebar search end kind=scrape total_count=%s display=%s",
-        data.get("total_count"),
-        len(result.listings or []),
-    )
+    logger.info("Sidebar search end kind=scrape display=%s", len(result.listings or []))
     return PreferenceSearchOutcome("completed", "scrape", _with_ranked(state, result))
 
 

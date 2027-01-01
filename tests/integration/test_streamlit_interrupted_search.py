@@ -94,6 +94,7 @@ def test_next_run_waits_for_a_fetch_that_is_still_going(tmp_path, monkeypatch):
     backend = CityBackend([])
     with running_app(tmp_path, monkeypatch, prefs=PREFS, backend=backend) as (app, _):
         running = RunningSearch()
+        assert running.begin_fetch()
         app.session_state["_running_search"] = running
         home = sample_listings(1)[0].model_dump()
         found = SearchState(messages=app.session_state["messages"], display_list=[home],
@@ -101,7 +102,7 @@ def test_next_run_waits_for_a_fetch_that_is_still_going(tmp_path, monkeypatch):
 
         def finish_later():
             running.save(found)
-            running.done.set()
+            running.end_fetch()
 
         timer = threading.Timer(0.6, finish_later)
         timer.start()

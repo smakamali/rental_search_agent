@@ -83,7 +83,7 @@ from rental_search_agent.streamlit_results import (
     normalize_results_view,
     render_search_results,
 )
-from rental_search_agent.streamlit_running_search import RunningSearch
+from rental_search_agent.streamlit_running_search import RunningSearch, ends_fetch
 from rental_search_agent.workflows.agent_results import (
     answer_question,
     append_user_message,
@@ -168,12 +168,19 @@ def _write_search_state(state: SearchState) -> None:
 @contextmanager
 def _running_search() -> Iterator[RunningSearch]:
     """Hold a search's results where a click that stops this script cannot lose them."""
-    running = RunningSearch()
+    running = RunningSearch(st.session_state.get("apply_warnings") or [])
     st.session_state["_running_search"] = running
-    try:
+    with ends_fetch(running):
         yield running
-    finally:
-        running.done.set()
+
+
+@contextmanager
+def _fetching(running: RunningSearch) -> Iterator[None]:
+    """Later runs wait while this block runs. Skipped if one has already taken over."""
+    if not running.begin_fetch():
+        st.stop()
+    with ends_fetch(running):
+        yield
 
 
 def _store_finished(running: RunningSearch, state: SearchState) -> None:
@@ -182,25 +189,54 @@ def _store_finished(running: RunningSearch, state: SearchState) -> None:
     st.session_state["_running_search"] = None
 
 
-def _recover_interrupted_search() -> None:
-    """Store what an earlier run found before a click stopped it, waiting if it is still going."""
+def _recover_interrupted_search() -> bool:
+    """Store what an earlier run found before a click stopped it.
+
+    Returns False if that run is still fetching homes. This run can then draw the page and
+    note what was clicked, but must not start or change a search: its results are on their way.
+    """
     running = st.session_state.get("_running_search")
     if running is None:
-        return
-    if not running.done.is_set():
-        st.toast("Finishing the search that is already running...", duration="long")
-        while not running.done.wait(0.25):
-            # Reading the session lets another click stop this script; the next run waits instead.
-            st.session_state.get("_running_search")
+        return True
+    if not running.take_over():
+        return False
     state = running.state
     if state is not None:
+        current = _read_search_state()
+        warnings = list(state.warnings)
         unranked = state.display_source == "search"
-        new_homes = state.search_master != _read_search_state().search_master
-        if not running.complete and unranked and new_homes:
-            state = replace(state, warnings=[INTERRUPTED_SEARCH_WARNING])
-        _write_search_state(state)
+        if not running.complete and unranked and state.search_master != current.search_master:
+            warnings = [INTERRUPTED_SEARCH_WARNING]
+        # Something clicked since may have left a warning of its own.
+        warnings += [w for w in current.warnings if w not in (*running.warnings, *warnings)]
+        _write_search_state(replace(state, warnings=warnings))
         st.session_state["messages"][0] = {"role": "system", "content": _build_system_content()}
     st.session_state["_running_search"] = None
+    return True
+
+
+def _wait_for_running_fetch() -> None:
+    """Wait for homes an earlier run is fetching, then rerun to show them.
+
+    Call this last, with the page drawn and any click already noted in the session, so that
+    another click, which ends this wait and starts a new one, loses nothing.
+    """
+    running = st.session_state["_running_search"]
+    while not running.wait_for_fetch(0.25):
+        st.session_state.get("_running_search")  # lets a click stop this script
+    st.rerun()
+
+
+def _take_pending_answer() -> None:
+    """Record an answer that was given to the assistant's question."""
+    given = st.session_state.get("_pending_answer")
+    if given is None:
+        return
+    pending = st.session_state.get("pending_ask")
+    if pending is not None and pending.get("tool_call_id") == given["tool_call_id"]:
+        st.session_state["_pending_agent_step"] = True
+        _write_search_state(answer_question(_read_search_state(), given["answer"]))
+    st.session_state["_pending_answer"] = None
 
 
 def _bind_runtime() -> Principal:
@@ -256,6 +292,9 @@ def _reset_session_for_identity_change() -> None:
     st.session_state["pending_chat_prompt"] = None
     st.session_state["_pending_pref_search"] = None
     st.session_state["_pending_agent_step"] = False
+    # A search still running belongs to whoever left.
+    st.session_state["_running_search"] = None
+    st.session_state["_pending_answer"] = None
     st.session_state["_prefs_in_form"] = None  # refill every box from the cleared preferences
 
 
@@ -264,11 +303,10 @@ def _handle_auth_transition(principal: Principal) -> None:
     prev = st.session_state.get("_auth_user_id")
     if principal.is_authenticated:
         if prev != principal.user_id:
-            # Switching accounts: do not carry previous user's prefs into merge.
+            # Switching accounts: nothing of the previous user's may carry over.
             if prev and prev not in ("local", None) and prev != principal.user_id:
+                _reset_session_for_identity_change()
                 guest_prefs = {k: "" for k in PREF_KEYS}
-                st.session_state["pending_chat_prompt"] = None
-                st.session_state["pending_ask"] = None
             else:
                 guest_prefs = dict(_ensure_prefs_dict())
             merged = merge_guest_prefs_on_login(principal, guest_prefs)
@@ -1304,6 +1342,7 @@ def _run_agent_step_with_ui(
             saved_prefs=load_active_preferences(),
         )
         running.save(replace(state, searches_used=get_searches_used()))
+        running.end_fetch()
 
     step_placeholders: dict[int, "st.delta_generator.DeltaGenerator"] = {}
     final_event: dict | None = None
@@ -1337,6 +1376,10 @@ def _run_agent_step_with_ui(
                     ph.markdown(f"- \u23f3 {event['label']}")
                     step_placeholders[event["seq"]] = ph
                     status_box.update(label=event["label"])
+                    # The search starts as soon as this loop asks for the next event, and
+                    # ends with a call to _keep.
+                    if event["name"] == "rental_search" and not running.begin_fetch():
+                        st.stop()
                 elif etype == "tool_end":
                     ph = step_placeholders.get(event["seq"])
                     if ph is not None:
@@ -1368,6 +1411,9 @@ def _commit_preferences(new_prefs: dict) -> None:
     principal = _bind_runtime()
     normalized = normalize_preferences(new_prefs)
     st.session_state["user_preferences"] = normalized
+    # Point this run at the new preferences first. Saving changes the ones it points at, and a
+    # chat search that is still fetching reads the old ones to record what it fetched with.
+    _bind_runtime()
     save_active_preferences(normalized)
     if principal.is_guest:
         st.session_state.setdefault("apply_warnings", [])
@@ -1440,6 +1486,7 @@ def _run_sidebar_search(
             policy=policy,
             progress=progress,
             checkpoint=running.save,
+            fetching=lambda: _fetching(running),
         )
         _store_finished(running, outcome.state)
 
@@ -1705,19 +1752,26 @@ def _render_ask_form(pending: dict) -> None:
 
         submitted = st.form_submit_button("Submit")
         if submitted:
-            _write_search_state(answer_question(_read_search_state(), submit_val))
-            st.session_state["_pending_agent_step"] = True
+            st.session_state["_pending_answer"] = {
+                "tool_call_id": pending.get("tool_call_id"),
+                "answer": submit_val,
+            }
             st.rerun()
 
 
-def _render_chat_panel(client, model) -> None:
-    """Collapsed FAB or open bottom-right chat panel (history + ask_user + send form)."""
+def _render_chat_panel(client, model, *, busy: bool) -> None:
+    """Collapsed FAB or open bottom-right chat panel (history + ask_user + send form).
+
+    While ``busy``, what the user sends is kept for a later run.
+    """
     if not st.session_state.get("chat_open", True):
         with st.container(key="chat_launcher"):
             label = "Chat •" if st.session_state.get("pending_ask") else "Open chat"
             if st.button(label, key="chat_open_btn", type="primary"):
                 st.session_state["chat_open"] = True
                 st.rerun()
+        # A message sent just before collapsing the chat still gets its reply.
+        _run_pending_chat_work(client, model, st.empty(), busy=busy)
         return
 
     pending_prompt = st.session_state.get("pending_chat_prompt")
@@ -1745,7 +1799,9 @@ def _render_chat_panel(client, model) -> None:
             # Reserve the in-flight assistant slot so the send form is still
             # declared before a long search blocks this run.
             live_slot = st.empty()
-        if pending is not None:
+        if busy and (pending_prompt or st.session_state.get("_pending_answer")):
+            st.caption("This will be sent when the search finishes.")
+        elif pending is not None:
             _render_ask_form(pending)
         else:
             with st.form("chat_send_form", clear_on_submit=True):
@@ -1759,12 +1815,21 @@ def _render_chat_panel(client, model) -> None:
                     st.session_state["pending_chat_prompt"] = prompt.strip()
                     st.rerun()
 
-    prompt_to_run = st.session_state.pop("pending_chat_prompt", None)
-    if prompt_to_run:
-        with live_slot.container():
-            _run_user_prompt(client, model, prompt_to_run)
+    _run_pending_chat_work(client, model, live_slot, busy=busy)
+
+
+def _run_pending_chat_work(client, model, slot, *, busy: bool) -> None:
+    """Run the assistant on a new message or answer, showing its progress in ``slot``."""
+    if busy:
+        return
+    # A message cannot be added while a question waits, so it stays until that is answered.
+    if st.session_state.get("pending_chat_prompt") and not st.session_state.get("pending_ask"):
+        prompt = st.session_state.pop("pending_chat_prompt")
+        st.session_state["_pending_agent_step"] = False  # this turn covers an answer too
+        with slot.container():
+            _run_user_prompt(client, model, prompt)
     elif st.session_state.pop("_pending_agent_step", None):
-        with live_slot.container():
+        with slot.container():
             _run_assistant_turn(client, model)
 
 
@@ -1787,10 +1852,11 @@ def main() -> None:
 
 
 def _main_body() -> None:
-    # Before anything else reads or changes the search, this run's own click included.
-    _recover_interrupted_search()
     principal = _bind_runtime()
     _handle_auth_transition(principal)
+    busy = not _recover_interrupted_search()
+    if not busy:
+        _take_pending_answer()
     principal = _bind_runtime()
     if principal.is_dev and not st.session_state.get("_dev_prefs_loaded"):
         st.session_state["user_preferences"] = _load_preferences_from_file()
@@ -1900,13 +1966,13 @@ def _main_body() -> None:
     with st.container(key="rsa_search_progress_slot"):
         progress_slot = st.empty()
     panel = None
-    if pending_pref or chat_work_pending:
+    if not busy and (pending_pref or chat_work_pending):
         panel = SearchProgressPanel(progress_slot)
         bind_search_progress_panel(panel)
     else:
         bind_search_progress_panel(None)
 
-    if isinstance(pending_pref, dict):
+    if isinstance(pending_pref, dict) and not busy:
         st.session_state["_pending_pref_search"] = None
         spinner = pending_pref.get("spinner") or "Searching..."
         try:
@@ -1944,8 +2010,11 @@ def _main_body() -> None:
             on_ask_in_chat=_open_chat_panel,
         )
 
-    _render_chat_panel(client, model)
+    _render_chat_panel(client, model, busy=busy)
     _sync_searches_from_runtime()
+    if busy:
+        with progress_slot, st.spinner("Finishing the search that is already running..."):
+            _wait_for_running_fetch()
 
 
 def run_ui() -> None:

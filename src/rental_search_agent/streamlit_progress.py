@@ -18,7 +18,7 @@ def search_workflow_pending(session_state: Mapping[str, Any] | None) -> bool:
     state = session_state or {}
     return bool(
         state.get("_pending_pref_search")
-        or state.get("pending_chat_prompt")
+        or (state.get("pending_chat_prompt") and state.get("pending_ask") is None)
         or state.get("_pending_agent_step")
     )
 
