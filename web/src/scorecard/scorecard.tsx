@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import type { useDetails } from "@/details/use-details";
 import { useIsLaptop } from "@/lib/use-is-laptop";
 import { HomeMap } from "@/map/home-map";

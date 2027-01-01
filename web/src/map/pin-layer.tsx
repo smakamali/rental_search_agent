@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { useMemo, useRef, useState } from "react";
 import type { Home } from "@/api/types";
 import { DOT_SIZE, layoutPins, PIN_HEIGHT, pinName, pinText, pinWidth } from "@/lib/pins";

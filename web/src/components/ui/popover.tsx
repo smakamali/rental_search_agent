@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { Popover as Primitive } from "radix-ui";
 
 export const Popover = Primitive.Root;

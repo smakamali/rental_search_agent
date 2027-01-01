@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { HouseIcon } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";

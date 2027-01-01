@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { Select as Primitive } from "radix-ui";
 
 export function Select<T extends string>({

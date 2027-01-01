@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { PencilIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { SearchView } from "@/api/client";

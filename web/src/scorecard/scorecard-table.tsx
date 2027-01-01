@@ -1,7 +1,7 @@
 "use client";
 
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { useEffect, useMemo, useRef } from "react";
 import type { Home, ListingType } from "@/api/types";
 import { CriterionText } from "@/components/criterion-mark";
@@ -108,6 +108,8 @@ export function ScorecardTable({ homes, listingType, selectedId, onPick, onHover
               onClick={() => onPick(row.id)}
               onMouseEnter={() => onHover(row.id)}
               onMouseLeave={() => onHover(null)}
+              onFocus={() => onHover(row.id)}
+              onBlur={() => onHover(null)}
             >
               {row.getAllCells().map((cell, i) => {
                 const Cell = i === 0 ? "th" : "td";

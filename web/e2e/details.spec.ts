@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, expectAccessible, test } from "./fixtures";
+import { expect, expectAccessible, openForm, test } from "./fixtures";
 
 const panelOf = (page: Page) => page.getByRole("region", { name: "Listing details" });
 
@@ -30,6 +30,14 @@ test("an unknown home says so and keeps the results", async ({ page }) => {
   await page.getByRole("button", { name: "Close details" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("12 homes for rent");
   await expect(page).toHaveURL(/sample-rent$/);
+});
+
+test("a link to a home in a search not run yet says so, and can be closed", async ({ page }) => {
+  await page.goto("/search/sample-new/listing/nope");
+  await expect(page.getByText("That home is not in these results.")).toBeVisible();
+  await page.getByRole("button", { name: "Close details" }).click();
+  await openForm(page);
+  await expect(page.getByRole("button", { name: /^Where/ })).toBeVisible();
 });
 
 test("the browser's Back button closes them, and a shared link opens them", async ({ page }) => {

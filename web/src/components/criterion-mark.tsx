@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { CheckIcon, EqualApproximatelyIcon, MinusIcon, XIcon } from "lucide-react";
 import type { Cell, Tone } from "@/lib/criteria";
 

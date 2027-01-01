@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import type { Home } from "@/api/types";
 import { CriterionText } from "@/components/criterion-mark";
 import { reasons } from "@/lib/criteria";

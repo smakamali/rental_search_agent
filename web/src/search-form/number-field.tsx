@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { useId, useState } from "react";
 
 const whole = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });

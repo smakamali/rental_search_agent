@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import type { Stage } from "@/api/client";
 
 const STAGES: { stage: Stage; name: string }[] = [

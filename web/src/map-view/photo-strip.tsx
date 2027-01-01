@@ -44,6 +44,8 @@ export function PhotoStrip({
               onClick={() => onPick(home.id)}
               onMouseEnter={() => onHover(home.id)}
               onMouseLeave={() => onHover(null)}
+              onFocus={() => onHover(home.id)}
+              onBlur={() => onHover(null)}
               className="group grid w-60 grid-cols-[104px_1fr] items-center gap-3 rounded-photo text-left laptop:block laptop:w-40"
             >
               <Photo

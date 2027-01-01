@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/cn";
 import { RadioGroup as Primitive } from "radix-ui";
 
 /** One choice out of a few, always with something chosen. Arrow keys choose, as for any radio buttons. */

@@ -133,7 +133,7 @@ function OpenSearch({ search, view, pinLabel }: { search: SearchView } & Remembe
           )}
           {results && sorted.length > 0 && (state.view === "map" ? <MapView {...results} onPick={select} /> : <Scorecard {...results} />)}
         </main>
-        {homes && openId !== null && <DetailsPanel home={homes.find((home) => home.id === openId)} onClose={details.close} />}
+        {openId !== null && <DetailsPanel home={homes?.find((home) => home.id === openId)} onClose={details.close} />}
       </div>
       <div inert={covered} className="sticky bottom-0 z-30 flex border-t bg-white px-4 py-2 laptop:hidden">
         <ViewSwitch view={state.view} onView={setView} className="flex-1" />
