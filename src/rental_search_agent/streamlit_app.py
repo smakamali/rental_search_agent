@@ -28,7 +28,6 @@ from rental_search_agent.display_format import (
     proximity_chips_from_text,
     safe_http_url as _safe_http_url,
 )
-from rental_search_agent.filtering import filter_listings as do_filter_listings
 from rental_search_agent.listing_analysis import analyze_listing_against_preferences
 from rental_search_agent.logging_config import clear_run_id, log_stage, new_run_id, set_run_id
 from rental_search_agent.models import RentalSearchFilters
@@ -86,7 +85,6 @@ from rental_search_agent.session_runtime import (
     save_active_preferences,
     set_runtime,
 )
-from rental_search_agent.proximity_parser import parse_proximity_preferences
 from rental_search_agent.streamlit_analysis import render_listing_analysis
 from rental_search_agent.streamlit_landing import (
     center_panel_kind,
@@ -106,11 +104,12 @@ from rental_search_agent.streamlit_results import (
     _format_match_score,
     _listings_to_table_rows,
     consume_analyze_query_param,
-    listing_match_score,
     normalize_map_label_mode,
     normalize_results_view,
     render_search_results,
 )
+from rental_search_agent.workflows.display import listings_for_display
+from rental_search_agent.workflows.state import SearchState
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +140,35 @@ def _ensure_prefs_dict() -> dict:
         prefs = {k: "" for k in PREF_KEYS}
         st.session_state["user_preferences"] = prefs
     return prefs
+
+
+def _read_search_state() -> SearchState:
+    """The current search as a plain value. Tolerates a session that is only partly set up."""
+    session = st.session_state
+    return SearchState(
+        messages=session.get("messages") or [],
+        display_list=session.get("display_list") or [],
+        master_list=session.get("master_list") or [],
+        search_master=session.get("search_master") or [],
+        display_source=session.get("display_source"),
+        last_sort_by=session.get("last_sort_by"),
+        warnings=session.get("apply_warnings") or [],
+        pending_ask=session.get("pending_ask"),
+        searches_used=int(session.get("anon_searches_used") or 0),
+    )
+
+
+def _write_search_state(state: SearchState) -> None:
+    """Store a workflow's result in the session keys the rest of this file reads."""
+    st.session_state["messages"] = state.messages
+    st.session_state["display_list"] = state.display_list
+    st.session_state["master_list"] = state.master_list
+    st.session_state["search_master"] = state.search_master
+    st.session_state["display_source"] = state.display_source
+    st.session_state["last_sort_by"] = state.last_sort_by
+    st.session_state["apply_warnings"] = state.warnings
+    st.session_state["pending_ask"] = state.pending_ask
+    st.session_state["anon_searches_used"] = state.searches_used
 
 
 def _bind_runtime() -> Principal:
@@ -1021,64 +1049,6 @@ def _init_session_state() -> None:
         st.session_state["_pending_agent_step"] = False
 
 
-def _apply_proximity_filter_safeguard(listings: list[dict], proximity_text: str) -> list[dict]:
-    """When display is from enrich and user has proximity prefs, filter to in-range only. Returns filtered list or original on error."""
-    if not proximity_text or not listings:
-        return listings
-    cache = st.session_state.get("proximity_parsed_rules")
-    if cache is not None and cache[0] == proximity_text and cache[1]:
-        rules = cache[1]
-    else:
-        try:
-            rules = parse_proximity_preferences(proximity_text)
-            st.session_state["proximity_parsed_rules"] = (proximity_text, rules)
-        except Exception:
-            st.warning("Could not parse proximity preferences; showing results unfiltered.")
-            logger.warning("Proximity preference parse failed", exc_info=True)
-            return listings
-    if not rules:
-        return listings
-    # Preserve each listing's authoritative 'rank' (assigned by the LLM tool layer in
-    # client.py) across this filter round-trip: filter_listings validates listings through
-    # the Listing model, which silently drops unrecognized fields like 'rank'. Re-attach by
-    # id afterward so the UI keeps labeling listings with the same rank the LLM uses for
-    # "listing N" references, even after this safeguard narrows/reorders the set.
-    rank_by_id = {
-        lst.get("id"): lst.get("rank")
-        for lst in listings
-        if isinstance(lst, dict) and lst.get("id") is not None
-    }
-    try:
-        resp = do_filter_listings(listings, {}, proximity_rules=rules)
-        result = [lst.model_dump() if hasattr(lst, "model_dump") else lst for lst in resp.listings]
-        for lst in result:
-            if isinstance(lst, dict) and lst.get("id") in rank_by_id:
-                lst["rank"] = rank_by_id[lst["id"]]
-        return result
-    except Exception:
-        logger.warning("Proximity filter safeguard failed; showing unfiltered", exc_info=True)
-        return listings
-
-
-def _apply_default_match_score_sort(listings: list[dict]) -> list[dict]:
-    """Display-only: sort by match_score (fallback semantic_score) desc when available.
-
-    Pure Python list sort (no filter_listings round-trip), so each listing's 'rank'
-    field is unchanged — displayed order changes, but 'rank' still identifies
-    listings for "listing N" references.
-    """
-    if not any(listing_match_score(item) is not None for item in listings):
-        return listings
-
-    def _key(item: dict) -> tuple:
-        score = listing_match_score(item)
-        if score is None:
-            return (1, -1.0)
-        return (0, -score)
-
-    return sorted(listings, key=_key)
-
-
 def _inject_chat_blob_css() -> None:
     """Dock the chat launcher/panel to the viewport.
 
@@ -1349,14 +1319,6 @@ def _build_answer_json(pending: dict, answer_value: str | list[str]) -> str:
     return json.dumps({"answer": answer_value if isinstance(answer_value, str) else str(answer_value or "")})
 
 
-def _search_master_listings() -> list[dict]:
-    """Original rental_search corpus: session cache, else recover from chat history."""
-    cached = st.session_state.get("search_master") or []
-    if cached:
-        return cached
-    return _get_master_listings_from_messages(st.session_state.get("messages") or [])
-
-
 def _commit_preferences(new_prefs: dict) -> None:
     """Persist sidebar prefs (durable for auth/dev; session-only for guests) and refresh system prompt."""
     principal = _bind_runtime()
@@ -1403,7 +1365,7 @@ def _execute_preference_search(new_prefs: dict, previous_prefs: dict) -> None:
     request = prepare_sidebar_search(
         new_prefs,
         previous_prefs,
-        has_master=bool(_search_master_listings()),
+        has_master=bool(_read_search_state().raw_listings()),
         last_filters=get_last_rental_search_filters(
             st.session_state.get("messages") or []
         ),
@@ -1448,7 +1410,7 @@ def _run_sidebar_search(
         searches_used=int(st.session_state.get("anon_searches_used") or 0),
         has_results=bool(st.session_state.get("display_list") or st.session_state.get("search_master")),
     )
-    search_master = _search_master_listings()
+    search_master = _read_search_state().raw_listings()
     messages = st.session_state.get("messages") or []
     request = prepare_sidebar_search(
         new_prefs,
@@ -1912,29 +1874,16 @@ def _main_body() -> None:
         st.stop()
 
     prefs = st.session_state.get("user_preferences") or {}
-    listings = st.session_state.get("display_list") or []
     proximity_text = (prefs.get("proximity_preferences") or "").strip()
-    display_source = st.session_state.get("display_source")
-    # Optional safeguard: when display is from enrich and proximity prefs set, apply filter locally.
-    # Note: this must NOT independently re-sort listings (e.g. "closest first") — the
-    # LLM is instructed (agent.py step 4p) to sort_by="proximity" itself as part of its
-    # post-enrich filter_listings call, so its canonical order (and each listing's
-    # 'rank', which the LLM uses for "listing N" references) is already nearest-first.
-    # A separate local sort here would visually reorder rows without renumbering rank,
-    # making the Rank column look unsorted even though it's still correctly identifying
-    # each listing.
-    if proximity_text and display_source == "enrich" and listings:
-        listings = _apply_proximity_filter_safeguard(listings, proximity_text)
-    # Default display sort: rank by match score (semantic_score) when available, so
-    # the best qualitative matches surface first in both the table and the map. This
-    # is display-only (see _apply_default_match_score_sort docstring re: 'rank').
-    # Bugbot regression guard: only apply this fallback when no *explicit* non-score
-    # sort is currently active (e.g. the agent just ran filter_listings with
-    # sort_by="price"/"proximity"/etc.) — otherwise this would silently clobber that
-    # explicit sort and desync the table from what the agent told the user it did.
-    last_sort_by = st.session_state.get("last_sort_by")
-    if last_sort_by is None or last_sort_by in ("semantic_score", "match_score"):
-        listings = _apply_default_match_score_sort(listings)
+    shown = listings_for_display(
+        _read_search_state(),
+        proximity_text,
+        parsed_rules=st.session_state.get("proximity_parsed_rules"),
+    )
+    st.session_state["proximity_parsed_rules"] = shown.parsed_rules
+    if shown.warning:
+        st.warning(shown.warning)
+    listings = shown.listings
 
     consume_analyze_query_param(
         listings,
@@ -2089,17 +2038,6 @@ def _main_body() -> None:
             if panel is not None:
                 panel.finish()
             bind_search_progress_panel(None)
-        listings = st.session_state.get("display_list") or []
-        display_source = st.session_state.get("display_source")
-        proximity_text = (
-            (st.session_state.get("user_preferences") or {}).get("proximity_preferences")
-            or ""
-        ).strip()
-        if proximity_text and display_source == "enrich" and listings:
-            listings = _apply_proximity_filter_safeguard(listings, proximity_text)
-        last_sort_by = st.session_state.get("last_sort_by")
-        if last_sort_by is None or last_sort_by in ("semantic_score", "match_score"):
-            listings = _apply_default_match_score_sort(listings)
         st.rerun()
 
     # Keep the center column mounted during search. Unmounting it changes the
