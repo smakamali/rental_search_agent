@@ -44,6 +44,18 @@ Includes chat, Search Preferences sidebar, ranked table/map, and Analyze. Guests
 
 Google sign-in: copy [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) to `.streamlit/secrets.toml` and configure a Google OAuth Web client. Optional closed beta: `AUTH_ALLOWLIST_ENABLED` / `AUTH_ALLOWLIST`.
 
+### Web app (in progress)
+
+The app that will replace Streamlit, in `web/`. It shows made-up sample homes and isn't connected to real searches yet. Needs Node 24.
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+Open http://localhost:3100. Checks: `npm run check` (types and lint), `npm test` (unit), `npm run e2e` (browser tests, using the Chrome you have installed).
+
 ### CLI client
 
 ```bash
