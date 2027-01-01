@@ -32,7 +32,11 @@ from rental_search_agent.search_progress import (
     invoke_progress,
 )
 from rental_search_agent.session_runtime import set_has_results, set_searches_used
-from rental_search_agent.workflows.state import SearchState, fetch_preferences
+from rental_search_agent.workflows.state import (
+    SearchState,
+    add_tool_messages,
+    fetch_preferences,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +157,9 @@ def _fetch_and_rank(
     # re-rank these instead of paying for the fetch again or using an older search's homes.
     state = replace(
         state,
-        messages=state.messages + make_rental_search_tool_messages(raw_filters, data),
+        messages=add_tool_messages(
+            state.messages, make_rental_search_tool_messages(raw_filters, data), state.pending_ask
+        ),
         search_master=listings,
         display_list=listings,
         master_list=listings,
@@ -224,7 +230,7 @@ def _with_ranked(state: SearchState, result) -> SearchState:
     """Put ranked homes into the state, recording the ranking in the conversation."""
     messages = state.messages
     if result.applied:
-        messages = messages + make_apply_tool_messages(result)
+        messages = add_tool_messages(messages, make_apply_tool_messages(result), state.pending_ask)
     return replace(
         state,
         messages=messages,

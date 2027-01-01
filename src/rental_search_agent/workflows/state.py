@@ -18,6 +18,32 @@ def fetch_preferences(prefs: Mapping[str, Any]) -> dict[str, str]:
     return {key: str(prefs.get(key) or "").strip() for key in SCRAPE_PREF_KEYS}
 
 
+def add_tool_messages(
+    messages: list[dict], new: list[dict], pending_ask: dict | None
+) -> list[dict]:
+    """Add a finished tool call and its result, keeping a question that is waiting last.
+
+    Model providers reject a conversation in which a tool call is not answered directly
+    after the message that made it. The user's answer is added at the end, so the question
+    has to stay there too.
+    """
+    ask_id = (pending_ask or {}).get("tool_call_id")
+    for i in reversed(range(len(messages))):
+        calls = messages[i].get("tool_calls") or []
+        if ask_id and any(call.get("id") == ask_id for call in calls):
+            break
+    else:
+        return [*messages, *new]
+    asking, after = messages[i], messages[i + 1 :]
+    answered = {m.get("tool_call_id") for m in after if m.get("role") == "tool"}
+    finished = [call for call in calls if call.get("id") in answered]
+    question = {**asking, "tool_calls": [call for call in calls if call not in finished]}
+    if not finished:
+        return [*messages[:i], *after, *new, question]
+    earlier = {**asking, "tool_calls": finished}
+    return [*messages[:i], earlier, *after, *new, {**question, "content": ""}]
+
+
 @dataclass(frozen=True)
 class SearchState:
     """One search and its conversation. Workflows return a new state; they never change one."""

@@ -19,6 +19,7 @@ from rental_search_agent.session_runtime import (
     get_searches_used,
     set_runtime,
 )
+from rental_search_agent.workflows.agent_results import answer_question
 from rental_search_agent.workflows.preference_search import run_preference_search
 from rental_search_agent.workflows.state import SearchState
 from tests.fixtures.app_harness import fake_scores
@@ -168,3 +169,45 @@ def test_every_change_since_the_last_fetch_is_searched_for():
         run(failed, bigger, previous=cheaper)
     filters = search.call_args.args[0]
     assert (filters.price_max, filters.min_bedrooms) == (2000, 2)
+
+
+def assert_provider_accepts(messages):
+    """Each tool call must be answered directly after the message that made it."""
+    waiting = []
+    for message in messages:
+        if message["role"] == "tool":
+            assert message["tool_call_id"] in waiting, [m["role"] for m in messages]
+            waiting.remove(message["tool_call_id"])
+        else:
+            assert not waiting, f"{waiting} unanswered before the next {message['role']} message"
+            waiting = [call["id"] for call in message.get("tool_calls") or []]
+    assert not waiting
+
+
+def call(id, name):
+    return {"id": id, "type": "function", "function": {"name": name, "arguments": "{}"}}
+
+
+@pytest.mark.parametrize("asked", [
+    # The question on its own, with some text.
+    [{"role": "assistant", "content": "One thing:", "tool_calls": [call("ask-1", "ask_user")]}],
+    # The question in the same message as a tool call that has already finished.
+    [{"role": "assistant", "content": "", "tool_calls": [call("t-1", "summarize_listings"), call("ask-1", "ask_user")]},
+     {"role": "tool", "tool_call_id": "t-1", "content": "{}"}],
+])
+def test_searching_while_a_question_waits_keeps_the_conversation_valid(asked):
+    ask = {"tool_call_id": "ask-1", "prompt": "Which?", "choices": ["A", "B"]}
+    before = SearchState(messages=[{"role": "user", "content": "hi"}, *asked], pending_ask=ask)
+    copy = deepcopy(before)
+    with patch(MODULE + "search", return_value=found()):
+        fetched = run(before).state
+        reranked = run(fetched, previous=PREFS).state
+    assert before == copy
+    assert reranked.pending_ask == ask
+    assert reranked.messages[-1]["tool_calls"][0]["id"] == "ask-1"
+    assert_provider_accepts(answer_question(reranked, "A").messages)
+    assert [m["content"] for m in reranked.messages if m["content"] == "One thing:"] == (
+        ["One thing:"] if asked[0]["content"] else []
+    )
+    assert reranked.last_filters()["location"] == "Vancouver"
+    assert len(SearchState(messages=reranked.messages).raw_listings()) == 2
