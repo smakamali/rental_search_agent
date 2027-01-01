@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Home search looks</title>
+<meta name="claude:search" content="Three clickable mockups of a home search app, compared side by side by switching between them. Each shows ranked sample rentals, a map, filters, listing details and an assistant, at laptop or phone size. One look is built around commute lines, one around large pictures and one around a comparison table. Also a design review page or UI prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;color-scheme:light;background:#e9eaec;color:#191a1c;font:16px/1.45 "Hanken Grotesk","Segoe UI",sans-serif;display:flex;flex-direction:column}
+header{background:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}
+h1{font-size:20px;margin:0;font-weight:800}p{margin:0}
+.g{display:flex;gap:4px;background:#e9eaec;padding:4px;border-radius:10px}
+button{font:inherit;font-weight:700;border:0;background:none;color:inherit;min-height:44px;padding:0 16px;border-radius:7px;cursor:pointer}
+button[aria-pressed=true]{background:#191a1c;color:#fff}:focus-visible{outline:3px solid #2767d8;outline-offset:2px}
+#say{flex:1 1 320px;max-width:70ch;font-size:15px}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden}
+iframe{border:0;position:absolute;background:#fff;transform-origin:0 0;box-shadow:0 2px 0 #0002,0 14px 40px #0002}
+@media(max-width:600px){header{padding:8px 12px;gap:8px}h1,#say,#size{display:none}.g{flex:1}.g button{flex:1;padding:0 6px}}
+</style></head><body>
+<header><h1>Home search looks</h1><div class="g" id="look" role="group" aria-label="Look"><button data-v="line">Line</button><button data-v="window">Window</button><button data-v="scorecard">Scorecard</button></div><div class="g" id="size" role="group" aria-label="Screen size"><button data-v="laptop">Laptop</button><button data-v="phone">Phone</button></div><p id="say"></p></header>
+<main id="stage"><iframe id="f" title="Mockup"></iframe></main>
+<script>
+{
+const SAY={line:'The commute leads. Every trip is drawn on one time scale, so you can compare homes straight down the list. Sample homes, drawn pictures.',window:'The home leads. One large picture at a time, with the rest in a strip below. Sample homes, drawn pictures.',scorecard:'The reasons lead. Each thing you asked for is a column, so you can see why a home ranks where it does. Sample homes, drawn pictures.'};
+const q=s=>document.querySelector(s),f=q('#f'),st=q('#stage');
+let look=SAY[location.hash.slice(1)]?location.hash.slice(1):'line',size='laptop';
+function fit(){const w=st.clientWidth,h=st.clientHeight,small=innerWidth<=600;let W,H,k,y=0;
+ if(small){W=w;H=h;k=1}else if(size==='phone'){W=390;H=Math.min(844,Math.max(h-32,600));k=Math.min(1,(h-32)/H);y=16}else{W=Math.max(1280,w-32);k=(w-32)/W;H=Math.min((h-32)/k,900);y=16}
+ f.style.cssText=`width:${W}px;height:${H}px;left:${Math.max(0,(w-W*k)/2)}px;top:${y}px;transform:scale(${k});border-radius:${small?0:size==='phone'?28:10}px`}
+function show(load){if(load)f.src=look+'.html';q('#say').textContent=SAY[look];for(const[g,v]of[['#look',look],['#size',size]])document.querySelectorAll(g+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));fit()}
+q('#look').onclick=e=>{const v=e.target.dataset.v;if(!v)return;look=v;history.replaceState(null,'','#'+v);show(1)};
+q('#size').onclick=e=>{const v=e.target.dataset.v;if(v){size=v;show()}};
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(SAY[v]&&v!==look){look=v;show(1)}});
+const ro=new ResizeObserver(fit);ro.observe(st);show(1);
+}
+</script></body></html>
