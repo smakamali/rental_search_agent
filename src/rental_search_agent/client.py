@@ -6,7 +6,7 @@ import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 from zoneinfo import ZoneInfo
 
 from openai import OpenAI
@@ -1743,6 +1743,37 @@ def _listing_state_from_messages(messages: list[dict]) -> dict | None:
     }
 
 
+def _after_search(
+    messages: list[dict],
+    assistant_msg: dict,
+    tool_results: list[dict],
+    result: object,
+    *,
+    earlier: list[dict],
+) -> tuple[list[dict], dict | None]:
+    """Conversation and listing_state just after a search, before ranking or later tool calls.
+
+    Tool calls that have not run yet are left out, so every call has its result. ``earlier``
+    holds homes from other cities searched in the same batch.
+    """
+    done = {r["tool_call_id"] for r in tool_results}
+    finished = [tc for tc in assistant_msg["tool_calls"] if tc["id"] in done]
+    so_far = [*messages, {**assistant_msg, "tool_calls": finished}, *tool_results]
+    found = result.get("listings") if isinstance(result, dict) else None
+    if not isinstance(found, list):
+        found = []
+        if not earlier:
+            return so_far, None
+    homes = _merge_listing_dicts(earlier, found) if earlier else found
+    return so_far, {
+        "display_list": homes,
+        "master_list": homes,
+        "search_master": homes,
+        "display_source": "search",
+        "last_sort_by": None,
+    }
+
+
 def _stream_llm_call(client: OpenAI, model: str, messages: list[dict]) -> Iterator[dict]:
     """Stream one chat.completions call. Yields {"type": "text_delta", "delta": str} as content
     arrives. Returns (content, tool_calls) via the generator's return value (retrieve with
@@ -1849,6 +1880,10 @@ def _call_llm(client: OpenAI, model: str, messages: list[dict], *, stream: bool)
     return msg.content or "", tool_calls
 
 
+# Called with (messages, listing_state) as of now; listing_state is None when unchanged.
+StepCheckpoint = Callable[[list[dict], "dict | None"], None]
+
+
 def run_agent_step_events(
     client: OpenAI,
     model: str,
@@ -1856,6 +1891,7 @@ def run_agent_step_events(
     *,
     stream: bool = True,
     progress=None,
+    checkpoint: StepCheckpoint | None = None,
 ) -> Iterator[dict]:
     """Generator version of run_agent_step that reports live progress. Yields:
       {"type": "round_start"} - before each LLM call. A "round" is one LLM call plus any tool
@@ -1878,12 +1914,16 @@ def run_agent_step_events(
         it; `seq` pairs a tool_end with its tool_start (unique per tool call within this step).
       {"type": "done", "messages": [...], "ask_user_payload": dict | None, "listing_state": dict | None}
         - always the last event; carries the same info run_agent_step returns as a tuple.
+
+    ``checkpoint`` is for a consumer that can be stopped before "done" arrives. It is called
+    after each search and after each round of tools, before the next event, with a conversation
+    that is valid to continue from.
     """
     set_run_id(new_run_id())
     logger.info("agent_step started run_id=%s", get_run_id())
     try:
         yield from _run_agent_step_events_body(
-            client, model, messages, stream=stream, progress=progress
+            client, model, messages, stream=stream, progress=progress, checkpoint=checkpoint
         )
     finally:
         clear_run_id()
@@ -1896,6 +1936,7 @@ def _run_agent_step_events_body(
     *,
     stream: bool = True,
     progress=None,
+    checkpoint: StepCheckpoint | None = None,
 ) -> Iterator[dict]:
     """Inner agent-step generator; caller owns run_id lifecycle."""
     last_listing_state: dict | None = None
@@ -2020,6 +2061,16 @@ def _run_agent_step_events_body(
                     ok = not (isinstance(parsed_result, dict) and "error" in parsed_result)
                 except (json.JSONDecodeError, TypeError):
                     pass
+                if name == "rental_search" and checkpoint is not None:
+                    checkpoint(
+                        *_after_search(
+                            messages,
+                            assistant_msg,
+                            [*tool_results, {"role": "tool", "tool_call_id": tc["id"], "content": result_str}],
+                            parsed_result,
+                            earlier=master_listings if batch_search_count else [],
+                        )
+                    )
                 if label:
                     yield {"type": "tool_end", "name": name, "label": label, "ok": ok, "seq": seq}
                 summary = _tool_result_log_summary(name, parsed_result)
@@ -2294,6 +2345,8 @@ def _run_agent_step_events_body(
             messages = messages + [assistant_msg] + tool_results
             if pending_apply_result and pending_apply_result.applied:
                 messages = messages + make_apply_tool_messages(pending_apply_result)
+            if checkpoint is not None:
+                checkpoint(messages, last_listing_state)
             continue
         # No tool calls: final assistant reply
         messages = messages + [{"role": "assistant", "content": content or ""}]

@@ -193,7 +193,9 @@ def _recover_interrupted_search() -> None:
             st.session_state.get("_running_search")
     state = running.state
     if state is not None:
-        if not running.complete and state.search_master != _read_search_state().search_master:
+        unranked = state.display_source == "search"
+        new_homes = state.search_master != _read_search_state().search_master
+        if not running.complete and unranked and new_homes:
             state = replace(state, warnings=[INTERRUPTED_SEARCH_WARNING])
         _write_search_state(state)
         st.session_state["messages"][0] = {"role": "system", "content": _build_system_content()}
@@ -1222,16 +1224,19 @@ def _inject_offscreen_chrome() -> None:
         _inject_sidebar_restore_control()
 
 
-def _finish_agent_step(payload: dict | None, listing_state: dict | None) -> None:
+def _finish_agent_step(
+    running: RunningSearch, payload: dict | None, listing_state: dict | None
+) -> None:
     """Store a finished assistant turn: new results, and any question it asked."""
-    _write_search_state(
+    _store_finished(
+        running,
         apply_agent_result(
             _read_search_state(),
             messages=st.session_state["messages"],
             listing_state=listing_state,
             ask_user_payload=payload,
             saved_prefs=load_active_preferences(),
-        )
+        ),
     )
     if listing_state is not None:
         # Chat fill-in writes preferences.json; keep session + system prompt in sync.
@@ -1242,10 +1247,16 @@ def _run_user_prompt(client, model, prompt: str) -> None:
     """Append a user message, run one agent step, and rerun."""
     _bind_runtime()
     _write_search_state(append_user_message(_read_search_state(), prompt))
+    _run_assistant_turn(client, model)
+
+
+def _run_assistant_turn(client, model) -> None:
+    """Let the assistant respond to the conversation as it stands, store the result, and rerun."""
     try:
-        payload, listing_state = _run_agent_step_with_ui(client, model)
-        _sync_searches_from_runtime()
-        _finish_agent_step(payload, listing_state)
+        with _running_search() as running:
+            payload, listing_state = _run_agent_step_with_ui(client, model, running)
+            _sync_searches_from_runtime()
+            _finish_agent_step(running, payload, listing_state)
     finally:
         panel = get_bound_search_progress_panel()
         if panel is not None:
@@ -1270,13 +1281,28 @@ def _render_chat_history() -> None:
                     st.markdown(content)
 
 
-def _run_agent_step_with_ui(client, model) -> tuple[dict | None, dict | None]:
+def _run_agent_step_with_ui(
+    client, model, running: RunningSearch
+) -> tuple[dict | None, dict | None]:
     """Run one agent step against st.session_state['messages'] with live UI feedback: an
     expandable checklist of tool calls as they run (e.g. "Searching for listings...") and the
     assistant's final text streamed in as it arrives. Updates st.session_state['messages'] in
     place. Returns (ask_user_payload, listing_state) — same info run_agent_step returns besides
-    messages, which is already applied to session state."""
+    messages, which is already applied to session state. Whatever the step has found so far is
+    kept in ``running``, in case a click stops this script."""
     _bind_runtime()
+    before = _read_search_state()
+
+    def _keep(messages: list[dict], listing_state: dict | None) -> None:
+        state = apply_agent_result(
+            running.state or before,  # build on what earlier searches in this turn found
+            messages=messages,
+            listing_state=listing_state,
+            ask_user_payload=None,
+            saved_prefs=load_active_preferences(),
+        )
+        running.save(replace(state, searches_used=get_searches_used()))
+
     step_placeholders: dict[int, "st.delta_generator.DeltaGenerator"] = {}
     final_event: dict | None = None
     with st.chat_message("assistant"):
@@ -1290,6 +1316,7 @@ def _run_agent_step_with_ui(client, model) -> tuple[dict | None, dict | None]:
                 st.session_state["messages"],
                 stream=True,
                 progress=bound_progress_callback(),
+                checkpoint=_keep,
             ):
                 etype = event["type"]
                 if etype in ("round_start", "text_reset"):
@@ -1700,17 +1727,7 @@ def _render_chat_panel(client, model) -> None:
             _run_user_prompt(client, model, prompt_to_run)
     elif st.session_state.pop("_pending_agent_step", None):
         with live_slot.container():
-            _bind_runtime()
-            try:
-                payload, listing_state = _run_agent_step_with_ui(client, model)
-                _sync_searches_from_runtime()
-                _finish_agent_step(payload, listing_state)
-            finally:
-                panel = get_bound_search_progress_panel()
-                if panel is not None:
-                    panel.finish()
-                bind_search_progress_panel(None)
-            st.rerun()
+            _run_assistant_turn(client, model)
 
 
 def main() -> None:
