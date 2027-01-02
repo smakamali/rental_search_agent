@@ -54,19 +54,21 @@ class LimitReached(Exception):
 
 def reserve(
     db: Session, *, settings: ServiceSettings, user_id: UUID, kind: str, units: int, run_id: UUID | None, now: datetime
-) -> None:
-    """Count what a run will use, or refuse. Lasts only if the caller commits."""
+) -> UsageEvent:
+    """Count what will be used, or refuse. Lasts only if the caller commits."""
     # One at a time for everyone, because one of the limits is everyone's.
     db.execute(select(func.pg_advisory_xact_lock(_LOCK)))
-    used = select(func.coalesce(func.sum(UsageEvent.units), 0)).where(
+    so_far = select(func.coalesce(func.sum(UsageEvent.units), 0)).where(
         UsageEvent.kind == kind, UsageEvent.created_at >= day_start(now)
     )
-    for scope, query in (("user", used.where(UsageEvent.user_id == user_id)), ("app", used)):
+    for scope, query in (("user", so_far.where(UsageEvent.user_id == user_id)), ("app", so_far)):
         left = max(0, getattr(settings, f"{LIMITS[kind]}_{scope}") - db.scalar(query))
         if units > left:
             raise LimitReached(scope, units, left)
-    db.add(UsageEvent(user_id=user_id, run_id=run_id, kind=kind, units=units, created_at=now))
+    used = UsageEvent(user_id=user_id, run_id=run_id, kind=kind, units=units, created_at=now)
+    db.add(used)
     db.flush()
+    return used
 
 
 def refund(db: Session, run_id: UUID) -> None:

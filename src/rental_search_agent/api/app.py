@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from rental_search_agent.api import auth, events, searches
+from rental_search_agent.api import auth, events, listings, searches
 from rental_search_agent.api.deps import Db, ProblemError, Settings
 from rental_search_agent.api.schemas import Health, Problem
 from rental_search_agent.backends import get_search_backend
@@ -67,6 +67,7 @@ def create_app(settings: ServiceSettings, engine: Engine | None = None) -> FastA
 
     app.include_router(auth.router)
     app.include_router(searches.router)
+    app.include_router(listings.router)
     app.include_router(events.router)
     if settings.dev_sign_in:
         app.include_router(auth.dev_router)

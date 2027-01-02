@@ -32,6 +32,7 @@ from rental_search_agent.session_runtime import clear_runtime, set_runtime
 from rental_search_agent.worker.chat import ChatJob
 from rental_search_agent.worker.job import Job, Stop, utc_now
 from rental_search_agent.worker.messages import UNRANKED, missed_cities, people_warnings, step_failed
+from rental_search_agent.worker.summary import SummaryJob
 from rental_search_agent.workflows.preference_search import run_preference_search
 from rental_search_agent.workflows.state import SearchState
 
@@ -133,7 +134,7 @@ class SearchJob(Job):
             raise Stop("cancelled")
 
 
-_JOBS = {"search": SearchJob, "rerank": SearchJob, "chat": ChatJob}
+_JOBS = {"search": SearchJob, "rerank": SearchJob, "chat": ChatJob, "summary": SummaryJob}
 
 
 def _job(run_id: UUID, worker: str, sessions: sessionmaker[Session], settings: ServiceSettings) -> Job:

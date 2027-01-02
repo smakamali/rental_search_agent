@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
@@ -16,6 +16,7 @@ from rental_search_agent.db.limits import is_paused, refund, reserve
 from rental_search_agent.db.models import ACTIVE, Run, RunEvent, Search
 from rental_search_agent.db.searches import NotFound, active_run, open_search
 from rental_search_agent.db.state_codec import state_from_json
+from rental_search_agent.db.summaries import find_summary, question_about
 from rental_search_agent.models import RentalSearchFilters
 from rental_search_agent.search_regions import canonicalize_search_locations
 from rental_search_agent.service_settings import ServiceSettings
@@ -98,6 +99,33 @@ def start_chat(
         search_id=search_id, user_id=user_id, kind="chat", idempotency_key=key, criteria=criteria, request=message
     )
     return _queue(db, settings, run, "chat_message", 1, now)
+
+
+def start_summary(
+    db: Session, *, settings: ServiceSettings, user_id: UUID, search_id: UUID, listing_id: str, now: datetime
+) -> tuple[dict[str, Any] | None, Run | None]:
+    """The summary of a home, or the run that is writing it. Never in the way of a search."""
+    search = open_search(db, user_id, search_id, now)
+    question = question_about(search, listing_id)
+    if question is None:
+        raise NotFound
+    if found := find_summary(db, search_id, listing_id, question.fingerprint):
+        return found, None
+    request = {"listing_id": listing_id, "fingerprint": question.fingerprint}
+    writing = Run.search_id == search_id, Run.kind == "summary", Run.status.in_(ACTIVE), Run.request == request
+    if run := db.scalar(select(Run).where(*writing)):
+        return None, run
+    if is_paused(db):
+        raise Paused
+    run = Run(
+        search_id=search_id,
+        user_id=user_id,
+        kind="summary",
+        idempotency_key=str(uuid4()),
+        criteria=search.criteria or no_criteria().model_dump(),
+        request=request,
+    )
+    return None, _queue(db, settings, run, "summary", 1, now)
 
 
 def _ready(
@@ -196,7 +224,9 @@ def finish(db: Session, run_id: UUID, worker: str, status: str, code: str | None
 
 def _end(db: Session, run: Run, status: str, code: str | None, now: datetime) -> None:
     """Every run ends here, once. The caller holds it."""
-    if run.worker is None or (run.kind == "search" and run.fetch_started_at is None):
+    unspent = run.kind == "search" and run.fetch_started_at is None
+    unwritten = run.kind == "summary" and status != "succeeded"
+    if run.worker is None or unspent or unwritten:
         refund(db, run.id)
     run.status, run.error_code, run.finished_at, run.lease_until = status, code, now, None
     add_event(db, run.id, *_ending(code))

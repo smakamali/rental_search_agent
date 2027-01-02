@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from rental_search_agent.analysis_view import highlights_for
 from rental_search_agent.api.conversation import conversation, message_text
 from rental_search_agent.api.schemas import ActiveRun, Criteria, Home, Region, SearchSummary, SearchView
 from rental_search_agent.db.state_codec import state_from_json
@@ -62,6 +63,7 @@ def home_from_listing(listing: dict) -> Home:
             "match_pct": match_score_display(listing)[0],
             "listing_type": listing.get("listing_type") or "for_rent",
             "price": listing.get("price") or None,  # the source gives 0 when it does not know
+            "highlights": [{"title": h.title, "body": h.body} for h in highlights_for(listing)],
         }
     )
 

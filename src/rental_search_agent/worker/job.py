@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -15,6 +16,8 @@ from rental_search_agent.db.models import Run, Search
 from rental_search_agent.db.runs import finish, held_run
 from rental_search_agent.db.searches import NotFound, lock_search
 from rental_search_agent.service_settings import ServiceSettings
+
+logger = logging.getLogger(__name__)
 
 
 class Stop(Exception):

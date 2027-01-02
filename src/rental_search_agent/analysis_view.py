@@ -318,6 +318,12 @@ def _build_highlights(rows: Sequence[CriteriaRow]) -> list[Highlight]:
     return out[:4]
 
 
+def highlights_for(listing: dict) -> list[Highlight]:
+    """What speaks for a ranked listing."""
+    items = (listing.get("score_breakdown") or {}).get("checklist") or []
+    return _build_highlights([checklist_item_to_row(item) for item in items if isinstance(item, dict)])
+
+
 def _semantic_note(components: dict[str, Optional[float]], included: Sequence[str]) -> bool:
     """True when Semantic is low relative to other components (tooltip affordance only)."""
     if "semantic" not in included:

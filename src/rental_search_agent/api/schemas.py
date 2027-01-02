@@ -138,6 +138,11 @@ class ScoreBreakdown(BaseModel):
     checklist: list[ChecklistItem]
 
 
+class Highlight(BaseModel):
+    title: str
+    body: str
+
+
 class Home(BaseModel):
     """One home. Only what the screens show: agent names and phone numbers stay here."""
 
@@ -165,6 +170,38 @@ class Home(BaseModel):
     brokerage_name: str | None
     proximity: dict[str, Trip | None] | None = Field(description='Keyed by "place|mode".')
     score_breakdown: ScoreBreakdown | None
+    highlights: list[Highlight] = Field(description="What speaks for it, from the criteria it meets.")
+
+
+class Summary(BaseModel):
+    """Written by the model."""
+
+    text: str
+    matches: list[str]
+    gaps: list[str]
+
+
+class SummaryAnswer(BaseModel):
+    summary: Summary | None
+    run_id: UUID | None = Field(description="The run that is writing it.")
+
+
+class TripRequest(BaseModel):
+    trip: str = Field(max_length=600, description='A key of ``Home.proximity``: "place|mode".')
+
+
+class RoutePart(BaseModel):
+    mode: Literal["walk", "transit", "drive", "wait"]
+    minutes: int
+    line: str | None
+    from_stop: str | None
+    to_stop: str | None
+    path: list[str] = Field(description="Encoded polylines, one after the other.")
+
+
+class Route(BaseModel):
+    minutes: int
+    parts: list[RoutePart]
 
 
 class ActiveRun(BaseModel):

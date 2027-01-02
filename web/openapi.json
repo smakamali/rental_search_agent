@@ -345,6 +345,24 @@
         "title": "Health",
         "type": "object"
       },
+      "Highlight": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "Highlight",
+        "type": "object"
+      },
       "Home": {
         "description": "One home. Only what the screens show: agent names and phone numbers stay here.",
         "properties": {
@@ -399,6 +417,14 @@
               }
             ],
             "title": "Description"
+          },
+          "highlights": {
+            "description": "What speaks for it, from the criteria it meets.",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "title": "Highlights",
+            "type": "array"
           },
           "house_category": {
             "anyOf": [
@@ -610,7 +636,8 @@
           "listing_age_hours",
           "brokerage_name",
           "proximity",
-          "score_breakdown"
+          "score_breakdown",
+          "highlights"
         ],
         "title": "Home",
         "type": "object"
@@ -956,6 +983,96 @@
         "title": "RequestedCriteria",
         "type": "object"
       },
+      "Route": {
+        "properties": {
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/RoutePart"
+            },
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "minutes",
+          "parts"
+        ],
+        "title": "Route",
+        "type": "object"
+      },
+      "RoutePart": {
+        "properties": {
+          "from_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Stop"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "walk",
+              "transit",
+              "drive",
+              "wait"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "path": {
+            "description": "Encoded polylines, one after the other.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "to_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Stop"
+          }
+        },
+        "required": [
+          "mode",
+          "minutes",
+          "line",
+          "from_stop",
+          "to_stop",
+          "path"
+        ],
+        "title": "RoutePart",
+        "type": "object"
+      },
       "RunRequest": {
         "properties": {
           "action": {
@@ -1265,6 +1382,69 @@
         "title": "SearchView",
         "type": "object"
       },
+      "Summary": {
+        "description": "Written by the model.",
+        "properties": {
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "matches": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "matches",
+          "gaps"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
+      "SummaryAnswer": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that is writing it.",
+            "title": "Run Id"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Summary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "summary",
+          "run_id"
+        ],
+        "title": "SummaryAnswer",
+        "type": "object"
+      },
       "Trip": {
         "properties": {
           "distance_km": {
@@ -1295,6 +1475,21 @@
           "duration_min"
         ],
         "title": "Trip",
+        "type": "object"
+      },
+      "TripRequest": {
+        "properties": {
+          "trip": {
+            "description": "A key of ``Home.proximity``: \"place|mode\".",
+            "maxLength": 600,
+            "title": "Trip",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip"
+        ],
+        "title": "TripRequest",
         "type": "object"
       }
     }
@@ -1667,6 +1862,114 @@
           }
         },
         "summary": "Get Search"
+      }
+    },
+    "/api/searches/{search_id}/listings/{listing_id}/route": {
+      "post": {
+        "description": "How to get there when leaving now. Asked from Google each time, as it may not be stored.",
+        "operationId": "get_route_api_searches__search_id__listings__listing_id__route_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Route"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Route"
+      }
+    },
+    "/api/searches/{search_id}/listings/{listing_id}/summary": {
+      "post": {
+        "description": "The summary, if there is one that still fits. Otherwise a run that is writing it: ask again when it ends.",
+        "operationId": "get_summary_api_searches__search_id__listings__listing_id__summary_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Summary"
       }
     },
     "/api/searches/{search_id}/messages": {
