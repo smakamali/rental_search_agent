@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import OperationalError, StatementError
 
+from rental_search_agent.backends.errors import SearchBackendError
 from rental_search_agent.db.limits import set_paused
 from rental_search_agent.db.models import Run, RunEvent, Search, UsageEvent
 from rental_search_agent.db.runs import claim, recover, renew
@@ -379,7 +380,7 @@ def test_a_run_whose_end_could_not_be_written_is_given_up(ann, worker, sessions)
     """The worker is alive, so its name alone must not keep an abandoned run going."""
     run_id = ann.run().json()["run_id"]
     lost = OperationalError("", {}, Exception("connection"))
-    with patch("rental_search_agent.worker.runner.finish", side_effect=lost), pytest.raises(OperationalError):
+    with patch("rental_search_agent.db.runs._end", side_effect=lost), pytest.raises(OperationalError):
         worker.run_one()
     with sessions.begin() as db:
         db.execute(update(Run).values(lease_until=datetime.now(timezone.utc) - timedelta(seconds=1)))
@@ -425,3 +426,21 @@ def test_nothing_else_was_asked_for_once_the_homes_answer_it(go, source):
         assert go(budget_max=2000).view["asked"]["budget_max"] == 2000
     done = go("rerank", qualitative_preferences="quiet")
     assert done.view["asked"] is None and done.view["criteria"]["qualitative_preferences"] == "quiet"
+
+
+def test_searching_again_gets_new_homes_for_exactly_what_the_form_says(go, source, sessions):
+    first = go()
+    with sessions.begin() as db:  # as if the assistant had searched from $1,000 up
+        search = db.get(Search, first.search.id)
+        search.state = json.loads(json.dumps(search.state).replace('\\"price_max\\"', '\\"price_min\\": 1000, \\"price_max\\"'))
+    asked = len(source.calls)
+    done = go(fresh=True)
+    assert len(source.calls) == asked + 1 and source.calls[-1].price_min is None
+    assert done.view["searched_at"] > first.view["searched_at"]
+
+
+def test_searching_again_when_the_source_is_down_keeps_the_homes(go, source):
+    before = go()
+    with patch.object(source, "search", side_effect=SearchBackendError("down")):
+        done = go(fresh=True)
+    assert done.last == ("run_failed", {"code": "source_unavailable"}) and done.homes == before.homes

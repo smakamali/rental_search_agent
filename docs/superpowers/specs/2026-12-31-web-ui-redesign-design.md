@@ -428,8 +428,8 @@ Each ends in something that works. Each gets its own implementation plan.
 1. **Foundation.** Done. Extract workflows; Streamlit runs on them unchanged.
 2. **Look.** Done: Map and Scorecard.
 3. **Screens.** Done. Both views, listing details, the search form and the phone layout, for rent and purchase, on sample homes. Plan: `docs/superpowers/plans/2027-01-01-web-screens.md`.
-4. **Service.** Database, sign-in, invites, runs, limits, launch gate, and the screens connected to real searches. Plan: `docs/superpowers/plans/2027-01-01-service.md`.
-5. **Full parity.** Chat, analysis, saved searches, export, account.
+4. **Service.** Done. Database, sign-in, invites, runs, limits, launch gate, and the screens connected to real searches. Plan: `docs/superpowers/plans/2027-01-01-service.md`.
+5. **Full parity.** Done. Chat, analysis, saved searches, export, account. Plan: `docs/superpowers/plans/2027-01-01-chat-and-parity.md`.
 6. **Beta.** Hosting, monitoring, security review, first invites.
 7. **Cleanup.** Remove Streamlit.
 
@@ -441,6 +441,17 @@ On 2027-01-01 you chose to build the screens before the service, and to merge no
 - **Homes that were paid for are kept** when a run is cut short after fetching them. They show unranked. "Failure keeps the previous results" still holds when the fetch itself fails.
 - **A run nobody starts within 2 minutes fails** and gives its units back.
 - **A new table, `app_settings`,** holds the pause switch. `users.role`, `searches.title` and the saved flag wait until something uses them.
+
+### Changes made while building milestone 5
+
+- **Events.** `state_updated`, `question` and `warning` are not used. The browser reads the search again when a run ends, and that holds all three.
+- **Summaries do not block a search,** so "one active run per search" leaves them out.
+- **A summary is words only.** Scores, criteria and open questions come from the ranking, and it never comments on trips.
+- **The conversation goes with the homes after 30 days,** because the assistant's own answers quote the listings too.
+- **Routes have a limit:** 100 per person and 1,000 for the app per day. They say "Leaving now", as they can differ from the time used in the ranking.
+- **Narrowing that the form cannot show,** such as apartments only, is told above the homes. "Search again" searches for exactly what the form says, which undoes it.
+- **On a phone** the Assistant button stands beside the Map and Scorecard switch. Export and "Search again" share one small menu beside the sort control.
+- **Someone whose invite was taken back** can still see and delete their account.
 
 ## 15. Left to the builder
 

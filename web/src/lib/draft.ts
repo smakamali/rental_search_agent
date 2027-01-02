@@ -10,10 +10,14 @@ export interface Draft {
 
 const MAX_CITIES = 25;
 
-export const startDraft = (criteria: Criteria): Draft => ({
+/** `budgets` are the saved ones, for when the type is changed. */
+export const startDraft = (criteria: Criteria, budgets?: Draft["budgets"]): Draft => ({
   criteria,
-  budgets: { for_rent: null, for_sale: null, [criteria.listing_type]: criteria.budget_max },
+  budgets: { for_rent: null, for_sale: null, ...budgets, [criteria.listing_type]: criteria.budget_max },
 });
+
+/** Nothing was ever asked of this search, in the form or of the assistant. */
+export const neverUsed = (view: SearchView) => view.homes === null && !view.expired && !view.asked && !view.criteria.cities.length;
 
 export function editDraft(draft: Draft, change: Partial<Omit<Criteria, "listing_type">>): Draft {
   const criteria = { ...draft.criteria, ...change };
@@ -47,12 +51,13 @@ export interface Problem {
   message: string;
 }
 
-export function draftProblems({ cities, budget_max, min_bedrooms, max_bedrooms, min_sqft }: Criteria): Problem[] {
+/** `complete` is for a search, which needs a place and a size. Defaults can do without. */
+export function draftProblems({ cities, budget_max, min_bedrooms, max_bedrooms, min_sqft }: Criteria, { complete } = { complete: true }): Problem[] {
   const problems: Problem[] = [];
-  if (!cities.length) problems.push({ field: "cities", message: "Choose at least one city." });
+  if (complete && !cities.length) problems.push({ field: "cities", message: "Choose at least one city." });
   if (cities.length > MAX_CITIES) problems.push({ field: "cities", message: `Choose ${MAX_CITIES} cities or fewer.` });
   if (Number.isNaN(budget_max)) problems.push({ field: "budget_max", message: "Enter an amount, such as 2,900." });
-  if (min_bedrooms === null) problems.push({ field: "min_bedrooms", message: "Choose the fewest bedrooms you need." });
+  if (complete && min_bedrooms === null) problems.push({ field: "min_bedrooms", message: "Choose the fewest bedrooms you need." });
   if (min_bedrooms !== null && max_bedrooms !== null && max_bedrooms < min_bedrooms) {
     problems.push({ field: "max_bedrooms", message: "The most bedrooms is less than the fewest." });
   }

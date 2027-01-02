@@ -12,11 +12,14 @@ export function Scorecard({
   map,
   bar,
   details,
+  besideAssistant,
   ...list
 }: Omit<ScorecardListProps, "onPick"> & {
   map: Omit<React.ComponentProps<typeof HomeMap>, "homes" | "listingType" | "selectedId" | "coveredLeft" | "className">;
   bar: React.ReactNode;
   details: ReturnType<typeof useDetails>;
+  /** The assistant is open and takes the place of the map. */
+  besideAssistant: boolean;
 }) {
   const laptop = useIsLaptop();
   return (
@@ -31,7 +34,7 @@ export function Scorecard({
           homes={list.homes}
           listingType={list.listingType}
           selectedId={list.selectedId}
-          className={cn("w-70 shrink-0 rounded-panel border wide:w-[350px]", details.openId !== null && "hidden")}
+          className={cn("w-70 shrink-0 rounded-panel border wide:w-[350px]", (details.openId !== null || besideAssistant) && "hidden")}
         />
       )}
     </div>

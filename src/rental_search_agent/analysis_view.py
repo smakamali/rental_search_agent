@@ -19,6 +19,7 @@ from rental_search_agent.display_format import (
     score_to_pct,
     split_listing_address,
 )
+from rental_search_agent.listing_display import _TRANSIT_LOCATION_ALIASES
 from rental_search_agent.preference_criteria import AMENITY_FEATURES, match_amenity_feature
 from rental_search_agent.scoring_config import DEFAULT_WEIGHTS, get_score_weights
 
@@ -273,7 +274,11 @@ def _build_highlights(rows: Sequence[CriteriaRow]) -> list[Highlight]:
     elif walk and walk.observed:
         loc = walk.name.replace("Walk to ", "", 1)
         mins = _minutes_from_observed(walk.observed)
-        title = "Excellent transit access" if mins is not None and mins <= 5 else "Transit access"
+        near = mins is not None and mins <= 5
+        if loc.strip().lower() in _TRANSIT_LOCATION_ALIASES:
+            title = "Excellent transit access" if near else "Transit access"
+        else:
+            title = "Short walk" if near else "Within walking distance"
         out.append(Highlight(
             title,
             f"{walk.observed} to {loc}, within your {walk.required or 'limit'}.",
@@ -316,6 +321,12 @@ def _build_highlights(rows: Sequence[CriteriaRow]) -> list[Highlight]:
         out.append(Highlight("Parking", f"Parking is listed ({detail}).", icon_key="parking"))
 
     return out[:4]
+
+
+def highlights_for(listing: dict) -> list[Highlight]:
+    """What speaks for a ranked listing."""
+    items = (listing.get("score_breakdown") or {}).get("checklist") or []
+    return _build_highlights([checklist_item_to_row(item) for item in items if isinstance(item, dict)])
 
 
 def _semantic_note(components: dict[str, Optional[float]], included: Sequence[str]) -> bool:

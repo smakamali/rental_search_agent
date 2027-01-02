@@ -66,3 +66,13 @@ test("in the Scorecard a row opens details, and another row changes them", async
   await expect(panelOf(page)).toBeHidden();
   await expect(page.getByRole("row", { name: /W 4th/ })).toHaveAttribute("aria-current", "true");
 });
+
+test("a home that stays open gets a summary and the way there", async ({ page }) => {
+  await page.goto("/search/sample-rent");
+  await page.getByRole("radio", { name: "Scorecard" }).click();
+  await page.getByRole("button", { name: /Victoria Dr/ }).first().click();
+  const panel = panelOf(page);
+  await expect(panel.getByText(/^A sample summary/)).toBeVisible({ timeout: 8000 });
+  await expect(panel.getByText("Leaving now: 5 min walk, 14 min Expo Line, 3 min walk.")).toBeVisible();
+  await expectAccessible(page);
+});

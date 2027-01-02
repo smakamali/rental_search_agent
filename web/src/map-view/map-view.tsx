@@ -53,7 +53,7 @@ export function MapView({
           </SelectedCard>
         )}
       </div>
-      <div className="grid shrink-0 gap-1 pt-2 laptop:grid-cols-[170px_minmax(0,1fr)] laptop:gap-4 laptop:pt-0">
+      <div className="grid shrink-0 gap-1 pt-2 laptop:grid-cols-[200px_minmax(0,1fr)] laptop:gap-4 laptop:pt-0">
         <div className="px-4 laptop:grid laptop:px-0">{bar}</div>
         <PhotoStrip homes={homes} selectedId={selectedId} onPick={laptop ? onPick : details.open} onHover={onHover} />
       </div>

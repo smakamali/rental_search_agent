@@ -1,20 +1,19 @@
+"use client";
+
 import { ExternalLinkIcon } from "lucide-react";
-import type { Home, Trip } from "@/api/types";
+import { useId } from "react";
+import type { Home, Route } from "@/api/types";
 import { Photo } from "@/components/photo";
 import { Price } from "@/components/price";
 import { Button } from "@/components/ui/button";
 import { addressParts, ageLabel, factsLine } from "@/lib/format";
+import { checklist, criterionCell } from "@/lib/criteria";
 import { listingUrl } from "@/lib/safe-url";
 import { CriteriaList } from "./criteria-list";
 import { ScoreBreakdown } from "./score-breakdown";
-
-const BY: Record<string, string> = { transit: "by transit", drive: "by car", walk: "on foot" };
-
-const tripText = (trip: Trip | null) => {
-  const time = trip?.duration_min == null ? null : `${Math.round(trip.duration_min)} min`;
-  const distance = trip?.distance_km == null ? null : `${trip.distance_km.toFixed(1)} km`;
-  return [time, distance].filter(Boolean).join(", ") || "Not available";
-};
+import { AiSummary } from "./summary";
+import { Trips } from "./trips";
+import { useLingered } from "./use-lingered";
 
 function Facts({ facts }: { facts: [name: string, value: string | null][] }) {
   return (
@@ -32,14 +31,21 @@ function Facts({ facts }: { facts: [name: string, value: string | null][] }) {
   );
 }
 
+export interface DetailsProps {
+  home: Home;
+  searchId: string;
+  version: number;
+  onRoute: (route: Route | null) => void;
+  headingRef?: React.Ref<HTMLHeadingElement>;
+}
+
 /** Everything known about one home. All listing text is shown as plain text. */
-export function Details({ home, headingRef }: { home: Home; headingRef?: React.Ref<HTMLHeadingElement> }) {
+export function Details({ home, searchId, version, onRoute, headingRef }: DetailsProps) {
+  const id = useId();
   const { street, locality } = addressParts(home);
   const url = listingUrl(home.url);
-  const trips = Object.entries(home.proximity ?? {}).map(([key, trip]): [string, string] => {
-    const [place, mode] = key.split("|");
-    return [`${place} ${BY[mode] ?? ""}`.trim(), tripText(trip)];
-  });
+  const lingered = useLingered(home.id);
+  const unstated = checklist(home).filter((item) => item.group !== "proximity" && criterionCell(item).tone === "unstated");
   const facts: [string, string | null][] = [
     ["Type", home.house_category],
     ["Ownership", home.ownership_category],
@@ -63,10 +69,34 @@ export function Details({ home, headingRef }: { home: Home; headingRef?: React.R
         <ScoreBreakdown home={home} />
       </section>
       <CriteriaList home={home} />
-      {trips.length > 0 && (
-        <section>
-          <h3 className="text-lead">Trip times</h3>
-          <Facts facts={trips} />
+      {unstated.length > 0 && (
+        <section aria-labelledby={`${id}-ask`}>
+          <h3 id={`${id}-ask`} className="text-lead">
+            Worth asking about
+          </h3>
+          <p className="text-soft">The listing does not say.</p>
+          <ul className="mt-1 list-disc pl-5">
+            {unstated.map((item) => (
+              <li key={item.id}>{item.name}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Trips key={home.id} home={home} searchId={searchId} wanted={lingered} onRoute={onRoute} />
+      <AiSummary searchId={searchId} version={version} homeId={home.id} wanted={lingered} />
+      {home.highlights.length > 0 && (
+        <section aria-labelledby={`${id}-know`}>
+          <h3 id={`${id}-know`} className="text-lead">
+            Good to know
+          </h3>
+          <ul className="mt-1 grid gap-2">
+            {home.highlights.map(({ title, body }) => (
+              <li key={title}>
+                <span className="block font-medium">{title}</span>
+                <span className="block break-words text-soft">{body}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       <section>

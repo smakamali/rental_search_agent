@@ -28,6 +28,7 @@ from rental_search_agent.geocoding import (
 from rental_search_agent.listing_analysis import analyze_listing_against_preferences as do_analyze_listing_against_preferences
 from rental_search_agent.logging_config import (
     clear_run_id,
+    describe_error,
     get_run_id,
     log_stage,
     new_run_id,
@@ -72,7 +73,9 @@ from rental_search_agent.preference_store import (
     default_preferences_file_path,
 )
 from rental_search_agent.session_runtime import (
+    SearchRefused,
     get_capability_policy,
+    get_hosted,
     get_searches_used,
     load_active_preferences,
     save_active_preferences,
@@ -82,6 +85,7 @@ from rental_search_agent.session_runtime import (
 from rental_search_agent.proximity import enrich_listings_with_proximity as do_enrich_listings_with_proximity
 from rental_search_agent.proximity_parser import parse_proximity_preferences as do_parse_proximity_preferences
 from rental_search_agent.match_scoring import score_listings_by_preferences as do_score_listings_by_preferences
+from rental_search_agent.search_regions import canonicalize_search_locations
 from rental_search_agent.search_regions import expand_search_region as do_expand_search_region
 from rental_search_agent.summarizer import summarize_listings as do_summarize_listings
 from rental_search_agent.server import (
@@ -147,13 +151,15 @@ def _persist_fill_in_from_chat(chat_criteria: dict | None) -> None:
         if filled != stored:
             _save_preferences_to_file(filled)
     except Exception:
-        logger.warning("Failed to persist preference fill-in from chat", exc_info=True)
+        logger.warning("Failed to persist preference fill-in from chat", exc_info=not get_hosted())
 
 
 def _filters_log_summary(filters: dict | None) -> str:
     """Compact, non-secret summary of rental_search filters for logs."""
     if not isinstance(filters, dict):
         return ""
+    if get_hosted():  # not checked yet, so any of them could hold what someone typed
+        return f"filters={len(filters)}"
     parts: list[str] = []
     loc = filters.get("location")
     if loc is not None:
@@ -183,7 +189,8 @@ def _tool_result_log_summary(name: str, parsed: object) -> str:
     if not isinstance(parsed, dict):
         return "result=non-dict"
     if "error" in parsed:
-        err = str(parsed.get("error") or "")[:160]
+        # The text can repeat what someone typed. In the service, that stays out of the log.
+        err = str(parsed.get("code") or "error") if get_hosted() else str(parsed.get("error") or "")[:160]
         return f"error={err!r}"
     if name == "rental_search":
         failed = parsed.get("failed_locations") or []
@@ -641,6 +648,9 @@ CHAT_DISABLED_TOOL_NAMES = frozenset(
         "modify_viewing_plan",
     }
 )
+# What the assistant hears in the web service, in place of the provider's own words.
+SOURCE_DOWN = "The listing source could not be reached. Try again in a few minutes."
+GAVE_UP = "I could not finish that. Try asking for one change at a time."
 AGENT_TOOLS = [
     t for t in TOOLS if t.get("function", {}).get("name") not in CHAT_DISABLED_TOOL_NAMES
 ]
@@ -1187,7 +1197,7 @@ def run_tool(
             try:
                 f = RentalSearchFilters.model_validate(arguments["filters"])
             except Exception as e:
-                logger.warning("rental_search invalid filters: %s", e)
+                logger.warning("rental_search invalid filters: %s", describe_error(e))
                 return json.dumps({"error": f"Invalid filters: {e}"})
             policy = get_capability_policy()
             locations = f.location_list()
@@ -1207,6 +1217,12 @@ def run_tool(
                         "sign_in_required": True,
                     }
                 )
+            hosted = get_hosted()
+            if hosted:
+                try:
+                    hosted.before_search(len(canonicalize_search_locations(locations)))
+                except SearchRefused as e:
+                    return json.dumps({"error": str(e), "code": "search_refused"})
             # Charge guest credit when a scrape is attempted (not only on success),
             # so transient Apify failures cannot bypass cost limits.
             used = policy.record_scrape()
@@ -1215,16 +1231,16 @@ def run_tool(
             try:
                 _persist_fill_in_from_chat(f.model_dump(exclude_none=True))
             except Exception:
-                logger.debug("rental_search preference fill-in failed", exc_info=True)
+                logger.debug("rental_search preference fill-in failed", exc_info=not hosted)
             try:
                 stage_ctx = {"filters": filters_summary} if filters_summary else {}
                 with log_stage(logger, "rental_search", **stage_ctx):
                     resp = search(f)
             except SearchBackendError as e:
-                logger.warning("rental_search backend failure: %s", e)
+                logger.warning("rental_search backend failure: %s", describe_error(e) if hosted else e)
                 return json.dumps(
                     {
-                        "error": str(e),
+                        "error": SOURCE_DOWN if hosted else str(e),
                         "anon_searches_used": get_searches_used(),
                         "anon_searches_remaining": policy.remaining_searches(),
                     }
@@ -1456,6 +1472,8 @@ def run_tool(
         preferences_text = (arguments.get("preferences_text") or "").strip()
         if not listing or not isinstance(listing, dict):
             return json.dumps({"error": "listing is required and must be a non-empty object."})
+        # The model may have seen, or repeated, only a part of it.
+        listing = next((home for home in current_listings or [] if home.get("id") == listing.get("id")), listing)
         if not preferences_text:
             return json.dumps({"error": "preferences_text is required and must be non-empty."})
         stored = _load_preferences_from_file()
@@ -1794,7 +1812,9 @@ def _after_search(
     }
 
 
-def _stream_llm_call(client: OpenAI, model: str, messages: list[dict]) -> Iterator[dict]:
+def _stream_llm_call(
+    client: OpenAI, model: str, messages: list[dict], tool_choice: str = "auto"
+) -> Iterator[dict]:
     """Stream one chat.completions call. Yields {"type": "text_delta", "delta": str} as content
     arrives. Returns (content, tool_calls) via the generator's return value (retrieve with
     `x = yield from _stream_llm_call(...)`), where tool_calls is a list of
@@ -1807,7 +1827,7 @@ def _stream_llm_call(client: OpenAI, model: str, messages: list[dict]) -> Iterat
         model=model,
         messages=messages,
         tools=AGENT_TOOLS,
-        tool_choice="auto",
+        tool_choice=tool_choice,
         stream=True,
     )
     for chunk in stream:
@@ -1837,7 +1857,9 @@ def _stream_llm_call(client: OpenAI, model: str, messages: list[dict]) -> Iterat
     return "".join(content_parts), tool_calls
 
 
-def _llm_call_with_fallback(client: OpenAI, model: str, messages: list[dict]) -> Iterator[dict]:
+def _llm_call_with_fallback(
+    client: OpenAI, model: str, messages: list[dict], tool_choice: str = "auto"
+) -> Iterator[dict]:
     """Streams the LLM call via _stream_llm_call; if that raises (some providers stream tool-call
     arguments inconsistently), retries once non-streaming. Yields text_delta events. Returns
     (content, tool_calls), or None if the LLM returned no usable response (empty choices/message).
@@ -1847,16 +1869,16 @@ def _llm_call_with_fallback(client: OpenAI, model: str, messages: list[dict]) ->
     text before the fallback's own text_delta (its full, authoritative content) arrives —
     otherwise the partial and fallback text would be shown concatenated instead of replaced."""
     try:
-        content, tool_calls = yield from _stream_llm_call(client, model, messages)
+        content, tool_calls = yield from _stream_llm_call(client, model, messages, tool_choice)
         return content, tool_calls
     except Exception as e:
-        logger.warning("Streaming LLM call failed (%s); retrying non-streaming.", e)
+        logger.warning("Streaming LLM call failed (%s); retrying non-streaming.", describe_error(e))
     yield {"type": "text_reset"}
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
         tools=AGENT_TOOLS,
-        tool_choice="auto",
+        tool_choice=tool_choice,
     )
     if not resp or not resp.choices:
         return None
@@ -1873,20 +1895,22 @@ def _llm_call_with_fallback(client: OpenAI, model: str, messages: list[dict]) ->
     return content, tool_calls
 
 
-def _call_llm(client: OpenAI, model: str, messages: list[dict], *, stream: bool) -> Iterator[dict]:
+def _call_llm(
+    client: OpenAI, model: str, messages: list[dict], *, stream: bool, tool_choice: str = "auto"
+) -> Iterator[dict]:
     """Calls the LLM once. If stream=True, streams text_delta events (with non-streaming
     fallback on malformed tool-call streaming). If stream=False, performs the original plain
     (non-streaming) call with no text_delta events — used by run_agent_step so its behavior
     (and existing test mocks, which model the non-streaming response shape) is unaffected.
     Returns (content, tool_calls), or None if the LLM returned no usable response."""
     if stream:
-        result = yield from _llm_call_with_fallback(client, model, messages)
+        result = yield from _llm_call_with_fallback(client, model, messages, tool_choice)
         return result
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
         tools=AGENT_TOOLS,
-        tool_choice="auto",
+        tool_choice=tool_choice,
     )
     if not resp or not resp.choices:
         return None
@@ -1912,6 +1936,8 @@ def run_agent_step_events(
     stream: bool = True,
     progress=None,
     checkpoint: StepCheckpoint | None = None,
+    max_rounds: int | None = None,
+    shown: Callable[[list[dict]], list[dict]] | None = None,
 ) -> Iterator[dict]:
     """Generator version of run_agent_step that reports live progress. Yields:
       {"type": "round_start"} - before each LLM call. A "round" is one LLM call plus any tool
@@ -1938,15 +1964,29 @@ def run_agent_step_events(
     ``checkpoint`` is for a consumer that can be stopped before "done" arrives. It is called
     after each search and after each round of tools, before the next event, with a conversation
     that is valid to continue from.
+
+    ``max_rounds`` bounds what one message can cost: in the last round the model may only reply.
+
+    ``shown`` makes what the model is sent from the conversation, which itself stays whole.
     """
-    set_run_id(new_run_id())
+    own_run_id = get_run_id() is None
+    if own_run_id:
+        set_run_id(new_run_id())
     logger.info("agent_step started run_id=%s", get_run_id())
     try:
         yield from _run_agent_step_events_body(
-            client, model, messages, stream=stream, progress=progress, checkpoint=checkpoint
+            client,
+            model,
+            messages,
+            stream=stream,
+            progress=progress,
+            checkpoint=checkpoint,
+            max_rounds=max_rounds,
+            shown=shown,
         )
     finally:
-        clear_run_id()
+        if own_run_id:
+            clear_run_id()
 
 
 def _run_agent_step_events_body(
@@ -1957,16 +1997,24 @@ def _run_agent_step_events_body(
     stream: bool = True,
     progress=None,
     checkpoint: StepCheckpoint | None = None,
+    max_rounds: int | None = None,
+    shown: Callable[[list[dict]], list[dict]] | None = None,
 ) -> Iterator[dict]:
     """Inner agent-step generator; caller owns run_id lifecycle."""
     last_listing_state: dict | None = None
     fetched = False  # whether this step has fetched any homes
     seq = 0
     workflow = SearchWorkflowEmitter(progress)
+    rounds = 0
     while True:
+        rounds += 1
+        last_round = rounds == max_rounds
         yield {"type": "round_start"}
         logger.debug("Calling LLM (model=%s)...", model)
-        result = yield from _call_llm(client, model, messages, stream=stream)
+        sent = shown(messages) if shown else messages
+        result = yield from _call_llm(
+            client, model, sent, stream=stream, tool_choice="none" if last_round else "auto"
+        )
         if result is None:
             logger.warning("LLM returned empty choices (possible API error or context too long); aborting step.")
             workflow.finish(ok=False)
@@ -1978,6 +2026,11 @@ def _run_agent_step_events_body(
             }
             return
         content, tool_calls_raw = result
+        if last_round and tool_calls_raw:  # not every model keeps to tool_choice
+            tool_calls_raw = []
+            if not content:
+                content = GAVE_UP
+                yield {"type": "text_delta", "delta": content}
         logger.debug("LLM responded")
         if tool_calls_raw:
             logger.debug("LLM requested %d tool(s): %s", len(tool_calls_raw), [tc["name"] for tc in tool_calls_raw])
@@ -2043,7 +2096,7 @@ def _run_agent_step_events_body(
                         len(filter_source or []),
                         use_master,
                     )
-                elif name == "summarize_listings":
+                elif name in ("summarize_listings", "analyze_listing_preferences"):
                     filter_source = current_listings
                 elif name == "score_listings_by_preferences":
                     filter_source = overlay_enrichment_on_master(
@@ -2177,8 +2230,9 @@ def _run_agent_step_events_body(
                                             search_stage="close",
                                         )
                                     except Exception:
-                                        logger.exception(
-                                            "Automatic preference pipeline failed after rental_search"
+                                        logger.error(
+                                            "Automatic preference pipeline failed after rental_search",
+                                            exc_info=not get_hosted(),
                                         )
                                         apply_ok = False
                                         pending_apply_result = None
@@ -2196,8 +2250,8 @@ def _run_agent_step_events_body(
                                             or pending_apply_result.skipped
                                         ):
                                             logger.warning(
-                                                "auto-apply soft failures warnings=%s skipped=%s",
-                                                pending_apply_result.warnings,
+                                                "auto-apply soft failures warnings=%d skipped=%s",
+                                                len(pending_apply_result.warnings),
                                                 pending_apply_result.skipped,
                                             )
                                         logger.info(
@@ -2337,6 +2391,10 @@ def _run_agent_step_events_body(
                             _splice_apply_before_ask_user(
                                 assistant_msg, tool_results, pending_apply_result
                             )
+                        # Nobody will answer the calls after it, and a provider refuses a
+                        # conversation with a call that has no answer.
+                        kept = {tc["id"], *(result["tool_call_id"] for result in tool_results)}
+                        assistant_msg["tool_calls"] = [c for c in assistant_msg["tool_calls"] if c["id"] in kept]
                         workflow.finish()
                         yield {
                             "type": "done",

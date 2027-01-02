@@ -6,7 +6,7 @@ from threading import Barrier
 import pytest
 from sqlalchemy import func, select
 
-from rental_search_agent.db.limits import LimitReached, refund, reserve
+from rental_search_agent.db.limits import LimitReached, Use, refund, reserve, usage_today
 from rental_search_agent.db.models import Run, Search, UsageEvent, User
 
 NOW = datetime(2027, 7, 2, 20, tzinfo=timezone.utc)
@@ -98,3 +98,36 @@ def test_a_refund_gives_the_units_back(sessions, settings, person):
         refund(db, one[1])
     assert _used(sessions) == 4
     _charge(sessions, settings, one, 30)
+
+
+@pytest.mark.parametrize(
+    "kind, setting", [("chat_message", "chat_messages"), ("summary", "summaries"), ("route", "routes")]
+)
+def test_each_kind_has_its_own_limit(sessions, settings, person, kind, setting):
+    someone = person()
+    limited = replace(settings, **{f"{setting}_user": 2})
+    _charge(sessions, limited, someone, 9)  # city searches do not count
+    _charge(sessions, limited, someone, 2, kind=kind)
+    with pytest.raises(LimitReached) as refused:
+        _charge(sessions, limited, someone, 1, kind=kind)
+    assert (refused.value.scope, refused.value.left) == ("user", 0)
+    with pytest.raises(LimitReached) as refused:
+        _charge(sessions, replace(settings, **{f"{setting}_app": 2}), person("b"), 1, kind=kind)
+    assert refused.value.scope == "app"
+
+
+def test_todays_use_is_ones_own_and_starts_at_midnight(sessions, settings, person):
+    someone, other = person(), person("b")
+    _charge(sessions, settings, someone, 3)
+    _charge(sessions, settings, someone, 1, kind="summary")
+    _charge(sessions, settings, someone, 5, now=NOW - timedelta(days=1))
+    _charge(sessions, settings, other, 7)
+    with sessions() as db:
+        used = usage_today(db, settings, someone[0], NOW)
+    assert used == [
+        Use("city_search", 3, 30),
+        Use("ranking", 0, 100),
+        Use("chat_message", 0, 100),
+        Use("summary", 1, 30),
+        Use("route", 0, 100),
+    ]

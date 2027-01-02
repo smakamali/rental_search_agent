@@ -5,17 +5,19 @@ from __future__ import annotations
 from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from rental_search_agent.api.views import criteria_to_prefs
+from rental_search_agent.api.views import criteria_to_prefs, no_criteria
 from rental_search_agent.db.limits import is_paused, refund, reserve
 from rental_search_agent.db.models import ACTIVE, Run, RunEvent, Search
-from rental_search_agent.db.searches import NotFound, active_run, open_search
+from rental_search_agent.db.preferences import defaults_of
+from rental_search_agent.db.searches import NotFound, active_run, asked_for, lock_search, open_search
 from rental_search_agent.db.state_codec import state_from_json
+from rental_search_agent.db.summaries import find_summary, question_about
 from rental_search_agent.models import RentalSearchFilters
 from rental_search_agent.search_regions import canonicalize_search_locations
 from rental_search_agent.service_settings import ServiceSettings
@@ -58,38 +60,114 @@ def start_run(
     key: str,
     action: str,
     criteria: Criteria,
+    fresh: bool = False,
     base_version: int,
     now: datetime,
 ) -> Run:
     """Queue a run and count what it will use, or change nothing. The caller commits."""
+    search, repeated = _ready(db, user_id, search_id, key, base_version, now)
+    if repeated:
+        return repeated
+    planned, units = _plan(search, criteria, fresh)
+    if planned != action:
+        raise Stale
+    run = Run(
+        search_id=search_id,
+        user_id=user_id,
+        kind=action,
+        idempotency_key=key,
+        criteria=criteria.model_dump(),
+        request={"fresh": True} if fresh else None,
+    )
+    return _queue(db, settings, run, "city_search" if action == "search" else "ranking", units, now)
+
+
+def start_chat(
+    db: Session,
+    *,
+    settings: ServiceSettings,
+    user_id: UUID,
+    search_id: UUID,
+    key: str,
+    message: dict[str, Any],
+    base_version: int,
+    now: datetime,
+) -> Run:
+    """Queue a message for the assistant. ``message`` has ``text`` or ``selected``, and maybe ``question_id``."""
+    search, repeated = _ready(db, user_id, search_id, key, base_version, now)
+    if repeated:
+        return repeated
+    question = state_from_json(search.state).pending_ask or {}
+    if message.get("question_id") != question.get("tool_call_id"):
+        raise Stale
+    chosen = message.get("selected") or []
+    if not set(chosen) <= set(question.get("choices") or []) or (len(chosen) > 1 and not question["allow_multiple"]):
+        raise NotReady
+    # What the form shows: the homes' criteria, or else the ones that found none yet, or the defaults.
+    criteria = search.criteria or asked_for(db, search) or (defaults_of(db, user_id)[0] or no_criteria()).model_dump()
+    run = Run(
+        search_id=search_id, user_id=user_id, kind="chat", idempotency_key=key, criteria=criteria, request=message
+    )
+    return _queue(db, settings, run, "chat_message", 1, now)
+
+
+def start_summary(
+    db: Session, *, settings: ServiceSettings, user_id: UUID, search_id: UUID, listing_id: str, now: datetime
+) -> tuple[dict[str, Any] | None, Run | None]:
+    """The summary of a home, or the run that is writing it. Never in the way of a search."""
+    search = open_search(db, user_id, search_id, now)
+    question = question_about(search, listing_id)
+    if question is None:
+        raise NotFound
+    if found := find_summary(db, search_id, listing_id, question.fingerprint):
+        return found, None
+    request = {"listing_id": listing_id, "fingerprint": question.fingerprint}
+    writing = Run.search_id == search_id, Run.kind == "summary", Run.status.in_(ACTIVE), Run.request == request
+    if run := db.scalar(select(Run).where(*writing)):
+        return None, run
+    if is_paused(db):
+        raise Paused
+    run = Run(
+        search_id=search_id,
+        user_id=user_id,
+        kind="summary",
+        idempotency_key=str(uuid4()),
+        criteria=search.criteria or no_criteria().model_dump(),
+        request=request,
+    )
+    return None, _queue(db, settings, run, "summary", 1, now)
+
+
+def _ready(
+    db: Session, user_id: UUID, search_id: UUID, key: str, base_version: int, now: datetime
+) -> tuple[Search, Run | None]:
+    """The search, held, if a run may start, and the run that was started with this key before."""
     search = open_search(db, user_id, search_id, now)  # held, so clicks are handled one by one
     repeated = db.scalar(select(Run).where(Run.user_id == user_id, Run.idempotency_key == key))
     if repeated:
         if repeated.search_id != search_id:
             raise Stale
-        return repeated
+        return search, repeated
     if is_paused(db):
         raise Paused
     if active := active_run(db, search_id):
         raise Busy(active.id)
     if base_version != search.version:
         raise Stale
-    planned, units = _plan(search, criteria)
-    if planned != action:
-        raise Stale
-    run = Run(
-        search_id=search_id, user_id=user_id, kind=action, idempotency_key=key, criteria=criteria.model_dump(), created_at=now
-    )
+    return search, None
+
+
+def _queue(db: Session, settings: ServiceSettings, run: Run, kind: str, units: int, now: datetime) -> Run:
+    run.created_at = now
     db.add(run)
     db.flush()
-    kind = "city_search" if action == "search" else "ranking"
-    reserve(db, settings=settings, user_id=user_id, kind=kind, units=units, run_id=run.id, now=now)
+    reserve(db, settings=settings, user_id=run.user_id, kind=kind, units=units, run_id=run.id, now=now)
     return run
 
 
-def _plan(search: Search, criteria: Criteria) -> tuple[str, int]:
+def _plan(search: Search, criteria: Criteria, fresh: bool) -> tuple[str, int]:
     """What these criteria need, worked out the way the worker will, and how many units that is."""
-    request = plan_preference_search(state_from_json(search.state), criteria_to_prefs(criteria), None)
+    request = plan_preference_search(state_from_json(search.state), criteria_to_prefs(criteria), None, fresh=fresh)
     if request.kind == "rerank":
         return "rerank", 1
     if request.kind == "error":
@@ -156,7 +234,9 @@ def finish(db: Session, run_id: UUID, worker: str, status: str, code: str | None
 
 def _end(db: Session, run: Run, status: str, code: str | None, now: datetime) -> None:
     """Every run ends here, once. The caller holds it."""
-    if run.worker is None or (run.kind == "search" and run.fetch_started_at is None):
+    unspent = run.kind == "search" and run.fetch_started_at is None
+    unwritten = run.kind == "summary" and status != "succeeded"
+    if run.worker is None or unspent or unwritten:
         refund(db, run.id)
     run.status, run.error_code, run.finished_at, run.lease_until = status, code, now, None
     add_event(db, run.id, *_ending(code))
@@ -202,6 +282,15 @@ def events_after(db: Session, run_id: UUID, after: int) -> tuple[list[tuple[int 
         return events, False
     # Over, but the last event was already sent or has been cleaned up. Say how it ended.
     return [*events, (None, *_ending(found.error_code))], True
+
+
+def delete_search(db: Session, user_id: UUID, search_id: UUID, now: datetime) -> None:
+    """Delete a search and its runs. A worker on one of them finds it gone. What was used still counts."""
+    search = lock_search(db, user_id, search_id)
+    waiting = select(Run.id).where(Run.search_id == search_id, Run.status == "queued")
+    for run_id in db.scalars(waiting).all():
+        request_cancel(db, user_id, run_id, now)
+    db.delete(search)
 
 
 def request_cancel(db: Session, user_id: UUID, run_id: UUID, now: datetime) -> None:

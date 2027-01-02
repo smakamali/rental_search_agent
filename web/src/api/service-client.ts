@@ -1,6 +1,6 @@
-import type { Failure, FailureCode, RunEvent, SearchClient, Stage } from "./client";
+import { type Failure, type FailureCode, RequestFailed, type RunEvent, type SearchClient, type Stage } from "./client";
 import { request, ServiceError } from "./request";
-import type { Me, Region, SearchSummary, SearchView } from "./types";
+import type { Me, Region, Route, SearchSummary, SearchView, SummaryAnswer } from "./types";
 
 export { ServiceError };
 
@@ -10,12 +10,15 @@ const GIVE_UP_AFTER = 120_000;
 const KNOWN: readonly string[] = [
   "source_unavailable",
   "limit_reached",
+  "busy",
   "stale",
   "paused",
   "cancelled",
   "not_started",
   "worker_lost",
   "signed_out",
+  "assistant_unavailable",
+  "route_unavailable",
 ] satisfies FailureCode[];
 
 const toCode = (code: string) => (KNOWN.includes(code) ? code : "internal") as FailureCode;
@@ -49,7 +52,17 @@ async function failed(searchId: string, failure: Failure): Promise<RunEvent> {
   return { type: "failed", failure, view: await get(searchId).catch(() => null) };
 }
 
-type Message = { type: "open" | "lost" | "left" } | { type: "event"; seq: number; name: string; data: { stage?: Stage; code?: string } };
+type Message = { type: "open" | "lost" | "left" } | { type: "event"; seq: number; name: string; data: EventData };
+interface EventData {
+  stage?: Stage;
+  code?: string;
+  seq?: number;
+  label?: string;
+  ok?: boolean;
+  text?: string;
+}
+
+const NAMES = ["run_started", "stage", "tool_start", "tool_end", "text_delta", "text_reset", "run_finished", "run_failed"];
 
 /** One connection to a run's events, until it is lost or the page is left. */
 async function* connection(url: string, signal?: AbortSignal): AsyncGenerator<Message> {
@@ -63,7 +76,7 @@ async function* connection(url: string, signal?: AbortSignal): AsyncGenerator<Me
   const leave = () => push({ type: "left" });
   source.addEventListener("open", () => push({ type: "open" }));
   source.addEventListener("error", () => push({ type: "lost" }));
-  for (const name of ["run_started", "stage", "run_finished", "run_failed"]) {
+  for (const name of NAMES) {
     source.addEventListener(name, (event: MessageEvent<string>) =>
       push({ type: "event", seq: Number(event.lastEventId) || 0, name, data: JSON.parse(event.data) }),
     );
@@ -112,12 +125,17 @@ async function* follow(searchId: string, runId: string, signal?: AbortSignal): A
       [lostAt, tries] = [null, 0];
       if (message.type !== "event") continue;
       after = Math.max(after, message.seq);
-      if (message.name === "stage") yield (latest = { type: "stage", stage: message.data.stage! });
+      const { data } = message;
+      if (message.name === "stage") yield (latest = { type: "stage", stage: data.stage! });
+      if (message.name === "tool_start") yield { type: "step", seq: data.seq!, label: data.label! };
+      if (message.name === "tool_end") yield { type: "stepDone", seq: data.seq!, ok: data.ok! };
+      if (message.name === "text_delta") yield { type: "text", text: data.text! };
+      if (message.name === "text_reset") yield { type: "textReset" };
       if (message.name === "run_failed" || message.name === "run_finished") {
         const { view, lost } = yield* afterRun(searchId, signal);
         if (signal?.aborted) return;
         if (message.name === "run_finished" && view) return yield { type: "finished", view };
-        const code = message.name === "run_failed" ? toCode(message.data.code ?? "") : (lost?.code ?? "connection_lost");
+        const code = message.name === "run_failed" ? toCode(data.code ?? "") : (lost?.code ?? "connection_lost");
         return yield { type: "failed", failure: { code, runId }, view };
       }
     }
@@ -150,26 +168,68 @@ async function startRun(path: string, body: object, signal?: AbortSignal): Promi
   return run_id;
 }
 
+/** Starts a run and follows it, or the one that is already changing this search, perhaps from another tab. */
+async function* begin(searchId: string, path: string, body: object, signal?: AbortSignal): AsyncGenerator<RunEvent> {
+  let runId: string;
+  try {
+    runId = await startRun(`${address(searchId)}/${path}`, body, signal);
+  } catch (error) {
+    const busy = error instanceof ServiceError && error.problem.code === "busy" && error.problem.run_id;
+    if (!busy || path === "messages") return yield failed(searchId, toFailure(error)); // a message is not what that run is doing
+    runId = busy;
+  }
+  yield* follow(searchId, runId, signal);
+}
+
+/** How a run ended: null if well, and undefined when that could not be seen. */
+async function ending(runId: string, signal?: AbortSignal): Promise<Failure | null | undefined> {
+  for await (const message of connection(`/api/runs/${encodeURIComponent(runId)}/events?after=0`, signal)) {
+    if (message.type === "left" || message.type === "lost") return undefined;
+    if (message.type !== "event") continue;
+    if (message.name === "run_finished") return null;
+    if (message.name === "run_failed") return { code: toCode(message.data.code ?? ""), runId };
+  }
+}
+
+const asFailure = (error: unknown): never => {
+  if (error instanceof ServiceError && error.noAccess) throw error; // for the gate
+  throw new RequestFailed(toFailure(error));
+};
+
+const ofListing = (id: string, listingId: string) => `${address(id)}/listings/${encodeURIComponent(listingId)}`;
+
 export function createServiceClient(): SearchClient {
   return {
     list: () => request<SearchSummary[]>("/api/searches"),
     create: async () => (await request<{ id: string }>("/api/searches", { method: "POST" })).id,
     get,
-    async *run(view, criteria, action, signal) {
-      let runId: string;
-      try {
-        runId = await startRun(`${address(view.id)}/runs`, { action, criteria, base_version: view.version }, signal);
-      } catch (error) {
-        const busy = error instanceof ServiceError && error.problem.code === "busy" && error.problem.run_id;
-        if (!busy) return yield failed(view.id, toFailure(error));
-        runId = busy; // this search is already running, perhaps from another tab
-      }
-      yield* follow(view.id, runId, signal);
-    },
+    run: (view, criteria, action, signal, fresh) =>
+      begin(view.id, "runs", { action, criteria, base_version: view.version, ...(fresh && { fresh }) }, signal),
+    send: (view, { questionId, ...message }, signal) =>
+      begin(view.id, "messages", { ...message, ...(questionId && { question_id: questionId }), base_version: view.version }, signal),
     async *follow(view, signal) {
       if (view.active_run) yield* follow(view.id, view.active_run.id, signal);
     },
     cancel: (runId) => request(`/api/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" }),
     regions: () => request<Region[]>("/api/regions"),
+    async summary(id, listingId, signal) {
+      for (let tries = 0; tries < 3 && !signal?.aborted; tries++) {
+        const path = `${ofListing(id, listingId)}/summary`;
+        const { summary, run_id } = await request<SummaryAnswer>(path, { method: "POST" }).catch(asFailure);
+        if (summary) return summary;
+        const failure = await ending(run_id!, signal);
+        if (failure) throw new RequestFailed(failure);
+        if (failure === undefined) await wait(1000, signal);
+      }
+      throw new RequestFailed({ code: "connection_lost", runId: null });
+    },
+    route: (id, listingId, trip) => request<Route>(`${ofListing(id, listingId)}/route`, { method: "POST", body: { trip } }).catch(asFailure),
+    update: (id, change) => request(address(id), { method: "PATCH", body: change }),
+    remove: (id) => request(address(id), { method: "DELETE" }),
+    exportUrl: (id, format, sort) => `${address(id)}/export?format=${format}&sort=${sort}`,
+    account: {
+      saveDefaults: (criteria) => request("/api/account/defaults", { method: "PUT", body: criteria }),
+      rememberLook: (look) => request("/api/account/look", { method: "PATCH", body: look }),
+    },
   };
 }

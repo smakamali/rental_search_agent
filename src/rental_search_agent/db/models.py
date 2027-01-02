@@ -98,6 +98,11 @@ class Search(_Created, Base):
     warnings: Mapped[list[str]] = mapped_column(default=list, server_default=text("'[]'"))
     home_count: Mapped[int | None]
     needs: Mapped[str | None]  # why the homes should be ranked again
+    title: Mapped[str | None]
+    saved: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    fetched_at: Mapped[datetime | None]
+    # What the assistant changed, as {"after": how many items of the conversation come first, "text": ...}.
+    chat_notes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default=text("'[]'"))
     version: Mapped[int] = mapped_column(default=0, server_default="0")
     content_expires_at: Mapped[datetime | None]
     expired: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
@@ -113,10 +118,10 @@ class Run(_Created, Base):
             "uq_runs_one_active_per_search",
             "search_id",
             unique=True,
-            postgresql_where=text("status in ('queued', 'running')"),
+            postgresql_where=text("status in ('queued', 'running') and kind <> 'summary'"),
         ),
         Index(None, "status", "created_at"),
-        _one_of("kind", "search", "rerank"),
+        _one_of("kind", "search", "rerank", "chat", "summary"),
         _one_of("status", "queued", "running", "succeeded", "failed", "cancelled"),
     )
 
@@ -127,6 +132,7 @@ class Run(_Created, Base):
     status: Mapped[str] = mapped_column(default="queued")
     idempotency_key: Mapped[str]
     criteria: Mapped[dict[str, Any]]
+    request: Mapped[dict[str, Any] | None]  # what was asked beyond the criteria
     cancel_requested: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     worker: Mapped[str | None]
     lease_until: Mapped[datetime | None]
@@ -148,7 +154,7 @@ class UsageEvent(_Created, Base):
     """What was used. Kept without the person when their account is deleted."""
 
     __tablename__ = "usage_events"
-    __table_args__ = (Index(None, "kind", "created_at"), _one_of("kind", "city_search", "ranking"))
+    __table_args__ = (Index(None, "kind", "created_at"), _one_of("kind", "city_search", "ranking", "chat_message", "summary", "route"))
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
@@ -162,3 +168,27 @@ class AppSetting(_Created, Base):
 
     key: Mapped[str] = mapped_column(primary_key=True)
     value: Mapped[Any]
+
+
+class Preferences(_Created, Base):
+    """What new searches start with, and how someone likes to look at them."""
+
+    __tablename__ = "preferences"
+    __table_args__ = (_one_of("view", "map", "scorecard"), _one_of("pin_label", "rank", "price", "match"))
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    defaults: Mapped[dict[str, Any] | None]  # Criteria, without the budget
+    budgets: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'"))  # by listing type
+    view: Mapped[str | None]
+    pin_label: Mapped[str | None]
+
+
+class Summary(_Created, Base):
+    """What the model wrote about one home, for as long as ``fingerprint`` still describes the question."""
+
+    __tablename__ = "summaries"
+
+    search_id: Mapped[UUID] = mapped_column(ForeignKey("searches.id", ondelete="CASCADE"), primary_key=True)
+    listing_id: Mapped[str] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str]
+    result: Mapped[dict[str, Any]]

@@ -33,6 +33,7 @@ function setUp(view: SearchView, current = true) {
   const run = script();
   const client = {
     run: vi.fn((_view, _criteria, _action, signal?: AbortSignal) => run.events(signal)),
+    send: vi.fn((_view, _message, signal?: AbortSignal) => run.events(signal)),
     follow: vi.fn((_view, signal?: AbortSignal) => run.events(signal)),
     cancel: vi.fn(async () => {}),
   } satisfies Partial<SearchClient>;
@@ -48,7 +49,7 @@ function setUp(view: SearchView, current = true) {
 }
 
 test("opening a search that is running shows its progress", async () => {
-  const { client, run, result } = setUp(aView({ active_run: { id: "r1", action: "search" } }));
+  const { client, run, result } = setUp(aView({ active_run: { id: "r1", action: "search", message: null } }));
   expect(client.follow).toHaveBeenCalledTimes(1);
   expect(result.current).toMatchObject({ action: "search", stage: "prepare" });
   await act(async () => run.say({ type: "stage", stage: "commute" }));
@@ -132,14 +133,14 @@ test("stopping asks the service once, and can be tried again if that fails", asy
 });
 
 test("leaving the page stops following", async () => {
-  const { client, unmount } = setUp(aView({ active_run: { id: "r1", action: "search" } }));
+  const { client, unmount } = setUp(aView({ active_run: { id: "r1", action: "search", message: null } }));
   const signal = client.follow.mock.calls[0][1]!;
   unmount();
   await waitFor(() => expect(signal.aborted).toBe(true));
 });
 
 test.each(["online", "visibilitychange"])("after a lost connection, %s looks for the homes again", async (event) => {
-  const view = aView({ active_run: { id: "r1", action: "search" } });
+  const view = aView({ active_run: { id: "r1", action: "search", message: null } });
   const { queries, run, result, shown } = setUp(view);
   const latest = aView({ version: 9, homes: rentHomes });
   const look = vi.fn(async () => latest);
@@ -154,7 +155,7 @@ test.each(["online", "visibilitychange"])("after a lost connection, %s looks for
 });
 
 test("looking again without an answer keeps the message", async () => {
-  const view = aView({ active_run: { id: "r1", action: "search" } });
+  const view = aView({ active_run: { id: "r1", action: "search", message: null } });
   const { queries, run, result } = setUp(view);
   const look = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
   onTestFinished(new QueryObserver(queries, { queryKey: ["search", view.id], queryFn: look, staleTime: Infinity, retry: false }).subscribe(() => {}));
@@ -165,9 +166,72 @@ test("looking again without an answer keeps the message", async () => {
 });
 
 test("a remembered copy of a run that has ended shows no progress", async () => {
-  const { client, result, rerender } = setUp(aView({ active_run: { id: "r1", action: "search" } }), false);
+  const { client, result, rerender } = setUp(aView({ active_run: { id: "r1", action: "search", message: null } }), false);
   expect(result.current.stage).toBeNull(); // and the form can be used, should the fresh copy never come
   rerender({ view: aView({ version: 9 }), current: true });
   expect(result.current.stage).toBeNull();
   expect(client.follow).not.toHaveBeenCalled();
+});
+
+const chatting = () => setUp(aView({ conversation: [] }));
+
+test("an answer comes in pieces, with the steps taken", async () => {
+  const { client, run, result } = chatting();
+  let back: Promise<string | null>;
+  act(() => void (back = result.current.send({ text: "Cheaper" })));
+  expect(client.send.mock.calls[0].slice(1, 2)).toEqual([{ text: "Cheaper" }]);
+  expect(result.current).toMatchObject({ running: true, action: "chat", stage: null, reply: { sent: "Cheaper", text: "", steps: [] } });
+  await act(async () => {
+    run.say({ type: "started", runId: "r1" });
+    run.say({ type: "text", text: "Let me look." });
+    run.say({ type: "textReset" });
+    run.say({ type: "step", seq: 1, label: "Searching listings" });
+    run.say({ type: "step", seq: 2, label: "Ranking" });
+    run.say({ type: "stepDone", seq: 1, ok: true });
+    run.say({ type: "stepDone", seq: 2, ok: false });
+    run.say({ type: "text", text: "Here are " });
+    run.say({ type: "text", text: "six." });
+  });
+  expect(result.current.reply).toEqual({
+    sent: "Cheaper",
+    text: "Here are six.",
+    steps: [{ seq: 1, label: "Searching listings", state: "done" }, { seq: 2, label: "Ranking", state: "failed" }],
+  });
+  await act(async () => run.say({ type: "finished", view: aView({ version: 5 }) }));
+  expect(result.current).toMatchObject({ running: false, reply: null, failure: null, news: "The assistant has answered." });
+  expect(await back!).toBeNull();
+});
+
+test("choices are shown as they were sent", () => {
+  const { result } = chatting();
+  act(() => void result.current.send({ questionId: "q1", selected: ["Vancouver", "Burnaby"] }));
+  expect(result.current.reply?.sent).toBe("Vancouver, Burnaby");
+});
+
+test.each([
+  ["was never sent", { code: "limit_reached", runId: null }, aView(), "Cheaper"],
+  ["got no answer", { code: "assistant_unavailable", runId: "r1" }, aView({ unsent: "Cheaper" }), "Cheaper"],
+  ["is part of the conversation already", { code: "cancelled", runId: "r1" }, aView(), null],
+  ["may still be answered", { code: "connection_lost", runId: "r1" }, null, null],
+] as const)("a message that %s", async (_name, failure, view, back) => {
+  const { run, result } = chatting();
+  let returned: string | null | undefined;
+  act(() => void result.current.send({ text: "Cheaper" }).then((text) => (returned = text)));
+  await act(async () => run.say({ type: "failed", failure, view }));
+  expect(returned).toBe(back);
+  expect(result.current).toMatchObject({ running: false, action: "chat", failure: { code: failure.code } });
+});
+
+test("opening a search whose assistant is at work follows it", async () => {
+  const { client, run, result } = setUp(aView({ active_run: { id: "r1", action: "chat", message: "Cheaper" } }));
+  expect(client.follow).toHaveBeenCalledTimes(1);
+  await act(async () => run.say({ type: "text", text: "Here" }));
+  expect(result.current).toMatchObject({ running: true, stage: null, reply: { sent: "Cheaper", text: "Here" } });
+});
+
+test("nothing is sent while something runs", async () => {
+  const { client, result } = chatting();
+  act(() => void result.current.start(aView().criteria, "search"));
+  expect(await result.current.send({ text: "Hi" })).toBe("Hi");
+  expect(client.send).not.toHaveBeenCalled();
 });

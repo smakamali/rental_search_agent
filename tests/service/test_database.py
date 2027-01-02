@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from rental_search_agent.db.models import AuthSession, Base, Run, RunEvent, Search, UsageEvent, User
+from rental_search_agent.db.searches import active_run
 from tests.fixtures.databases import checked_test_url
 
 
@@ -19,8 +20,8 @@ def _user(sessions) -> tuple:
         return user.id, search.id
 
 
-def _run(user_id, search_id, status, key) -> Run:
-    return Run(user_id=user_id, search_id=search_id, kind="search", status=status, idempotency_key=key, criteria={})
+def _run(user_id, search_id, status, key, kind="search") -> Run:
+    return Run(user_id=user_id, search_id=search_id, kind=kind, status=status, idempotency_key=key, criteria={})
 
 
 def test_only_a_test_database_is_ever_emptied():
@@ -45,6 +46,18 @@ def test_one_active_run_per_search(sessions, first, allowed):
         else:
             with pytest.raises(IntegrityError):
                 db.commit()
+
+
+def test_writing_a_summary_does_not_keep_a_search_busy(sessions):
+    user_id, search_id = _user(sessions)
+    with sessions.begin() as db:
+        db.add(_run(user_id, search_id, "running", "one", kind="summary"))
+        db.flush()
+        assert active_run(db, search_id) is None
+        db.add(_run(user_id, search_id, "running", "two", kind="summary"))
+        db.add(_run(user_id, search_id, "queued", "three", kind="chat"))
+    with sessions() as db:
+        assert active_run(db, search_id).kind == "chat"
 
 
 def test_deleting_a_user_keeps_usage_without_them(sessions):

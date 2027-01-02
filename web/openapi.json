@@ -20,12 +20,51 @@
         "title": "AccessAnswer",
         "type": "object"
       },
+      "Account": {
+        "properties": {
+          "defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "usage": {
+            "description": "Since midnight.",
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "title": "Usage",
+            "type": "array"
+          }
+        },
+        "required": [
+          "email",
+          "name",
+          "defaults",
+          "usage"
+        ],
+        "title": "Account",
+        "type": "object"
+      },
       "ActiveRun": {
         "properties": {
           "action": {
             "enum": [
               "search",
-              "rerank"
+              "rerank",
+              "chat"
             ],
             "title": "Action",
             "type": "string"
@@ -34,13 +73,84 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was sent to the assistant.",
+            "title": "Message"
           }
         },
         "required": [
           "id",
-          "action"
+          "action",
+          "message"
         ],
         "title": "ActiveRun",
+        "type": "object"
+      },
+      "ChatItem": {
+        "description": "One thing in the conversation. A note says what the assistant changed in the search.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while a question waits.",
+            "title": "Answer"
+          },
+          "choices": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "user",
+              "assistant",
+              "question",
+              "note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "multiple": {
+            "default": false,
+            "title": "Multiple",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "ChatItem",
         "type": "object"
       },
       "ChecklistItem": {
@@ -273,6 +383,24 @@
         "title": "Health",
         "type": "object"
       },
+      "Highlight": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "Highlight",
+        "type": "object"
+      },
       "Home": {
         "description": "One home. Only what the screens show: agent names and phone numbers stay here.",
         "properties": {
@@ -327,6 +455,14 @@
               }
             ],
             "title": "Description"
+          },
+          "highlights": {
+            "description": "What speaks for it, from the criteria it meets.",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "title": "Highlights",
+            "type": "array"
           },
           "house_category": {
             "anyOf": [
@@ -538,9 +674,48 @@
           "listing_age_hours",
           "brokerage_name",
           "proximity",
-          "score_breakdown"
+          "score_breakdown",
+          "highlights"
         ],
         "title": "Home",
+        "type": "object"
+      },
+      "Look": {
+        "description": "How someone likes to see their homes.",
+        "properties": {
+          "pin_label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rank",
+                  "price",
+                  "match"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin Label"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "enum": [
+                  "map",
+                  "scorecard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View"
+          }
+        },
+        "title": "Look",
         "type": "object"
       },
       "Me": {
@@ -575,6 +750,59 @@
           "picture_url"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "Message": {
+        "description": "Something for the assistant: words, or what was chosen from its question.",
+        "properties": {
+          "base_version": {
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The question this answers.",
+            "title": "Question Id"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "base_version"
+        ],
+        "title": "Message",
         "type": "object"
       },
       "NewRun": {
@@ -831,6 +1059,96 @@
         "title": "RequestedCriteria",
         "type": "object"
       },
+      "Route": {
+        "properties": {
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/RoutePart"
+            },
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "minutes",
+          "parts"
+        ],
+        "title": "Route",
+        "type": "object"
+      },
+      "RoutePart": {
+        "properties": {
+          "from_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Stop"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "walk",
+              "transit",
+              "drive",
+              "wait"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "path": {
+            "description": "Encoded polylines, one after the other.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "to_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Stop"
+          }
+        },
+        "required": [
+          "mode",
+          "minutes",
+          "line",
+          "from_stop",
+          "to_stop",
+          "path"
+        ],
+        "title": "RoutePart",
+        "type": "object"
+      },
       "RunRequest": {
         "properties": {
           "action": {
@@ -849,6 +1167,12 @@
           },
           "criteria": {
             "$ref": "#/components/schemas/RequestedCriteria"
+          },
+          "fresh": {
+            "default": false,
+            "description": "Get new listings even when the criteria are the same.",
+            "title": "Fresh",
+            "type": "boolean"
           }
         },
         "required": [
@@ -947,6 +1271,36 @@
         "title": "ScoreComponents",
         "type": "object"
       },
+      "SearchChange": {
+        "properties": {
+          "saved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "SearchChange",
+        "type": "object"
+      },
       "SearchSummary": {
         "properties": {
           "criteria": {
@@ -972,6 +1326,21 @@
             "title": "Id",
             "type": "string"
           },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -980,6 +1349,8 @@
         },
         "required": [
           "id",
+          "title",
+          "saved",
           "criteria",
           "home_count",
           "expired",
@@ -1011,14 +1382,53 @@
             ],
             "description": "What was asked for last, when the homes do not answer it yet."
           },
+          "budgets": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "The default budget for renting and for buying.",
+            "propertyNames": {
+              "enum": [
+                "for_rent",
+                "for_sale"
+              ]
+            },
+            "title": "Budgets",
+            "type": "object"
+          },
           "can_rerank": {
             "description": "False when any change needs new listings.",
             "title": "Can Rerank",
             "type": "boolean"
           },
+          "conversation": {
+            "items": {
+              "$ref": "#/components/schemas/ChatItem"
+            },
+            "title": "Conversation",
+            "type": "array"
+          },
           "criteria": {
             "$ref": "#/components/schemas/Criteria",
             "description": "What the homes were searched with."
+          },
+          "defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a search that was never run starts with."
           },
           "expired": {
             "title": "Expired",
@@ -1052,6 +1462,14 @@
             "title": "Id",
             "type": "string"
           },
+          "narrowed": {
+            "description": "What the assistant narrowed the homes by that the criteria do not say.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Narrowed",
+            "type": "array"
+          },
           "needs": {
             "anyOf": [
               {
@@ -1068,6 +1486,46 @@
             "description": "Why the homes should be ranked again.",
             "title": "Needs"
           },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "searched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When these homes were fetched.",
+            "title": "Searched At"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "unsent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A message that got no answer, to put back in the input.",
+            "title": "Unsent"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -1082,6 +1540,8 @@
         },
         "required": [
           "id",
+          "title",
+          "saved",
           "version",
           "criteria",
           "asked",
@@ -1091,9 +1551,78 @@
           "needs",
           "can_rerank",
           "expired",
-          "active_run"
+          "active_run",
+          "searched_at",
+          "narrowed",
+          "conversation",
+          "unsent",
+          "defaults",
+          "budgets"
         ],
         "title": "SearchView",
+        "type": "object"
+      },
+      "Summary": {
+        "description": "Written by the model.",
+        "properties": {
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "matches": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "matches",
+          "gaps"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
+      "SummaryAnswer": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that is writing it.",
+            "title": "Run Id"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Summary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "summary",
+          "run_id"
+        ],
+        "title": "SummaryAnswer",
         "type": "object"
       },
       "Trip": {
@@ -1126,6 +1655,51 @@
           "duration_min"
         ],
         "title": "Trip",
+        "type": "object"
+      },
+      "TripRequest": {
+        "properties": {
+          "trip": {
+            "description": "A key of ``Home.proximity``: \"place|mode\".",
+            "maxLength": 600,
+            "title": "Trip",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip"
+        ],
+        "title": "TripRequest",
+        "type": "object"
+      },
+      "Usage": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "city_search",
+              "ranking",
+              "chat_message",
+              "summary",
+              "route"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "used",
+          "limit"
+        ],
+        "title": "Usage",
         "type": "object"
       }
     }
@@ -1162,6 +1736,135 @@
           }
         },
         "summary": "Ask For Access"
+      }
+    },
+    "/api/account": {
+      "delete": {
+        "operationId": "remove_account_api_account_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Remove Account"
+      },
+      "get": {
+        "operationId": "get_account_api_account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Account"
+      }
+    },
+    "/api/account/defaults": {
+      "delete": {
+        "operationId": "clear_defaults_api_account_defaults_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Clear Defaults"
+      },
+      "put": {
+        "operationId": "save_defaults_api_account_defaults_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestedCriteria"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Save Defaults"
+      }
+    },
+    "/api/account/look": {
+      "patch": {
+        "description": "Remembered for the next device. This one has its cookies.",
+        "operationId": "change_look_api_account_look_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Look"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Change Look"
       }
     },
     "/api/auth/dev": {
@@ -1462,6 +2165,36 @@
       }
     },
     "/api/searches/{search_id}": {
+      "delete": {
+        "operationId": "remove_search_api_searches__search_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Remove Search"
+      },
       "get": {
         "operationId": "get_search_api_searches__search_id__get",
         "parameters": [
@@ -1498,6 +2231,277 @@
           }
         },
         "summary": "Get Search"
+      },
+      "patch": {
+        "description": "Name it, or keep it at the top of the list. The homes stay as they are.",
+        "operationId": "change_search_api_searches__search_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Change Search"
+      }
+    },
+    "/api/searches/{search_id}/export": {
+      "get": {
+        "description": "Costs nothing: only summaries that were already written are in it.",
+        "operationId": "export_homes_api_searches__search_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "match",
+              "enum": [
+                "match",
+                "price",
+                "commute"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Export Homes"
+      }
+    },
+    "/api/searches/{search_id}/listings/{listing_id}/route": {
+      "post": {
+        "description": "How to get there when leaving now. Asked from Google each time, as it may not be stored.",
+        "operationId": "get_route_api_searches__search_id__listings__listing_id__route_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Route"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Route"
+      }
+    },
+    "/api/searches/{search_id}/listings/{listing_id}/summary": {
+      "post": {
+        "description": "The summary, if there is one that still fits. Otherwise a run that is writing it: ask again when it ends.",
+        "operationId": "get_summary_api_searches__search_id__listings__listing_id__summary_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Summary"
+      }
+    },
+    "/api/searches/{search_id}/messages": {
+      "post": {
+        "description": "Queue a message for the assistant. Its answer comes as the events of the run.",
+        "operationId": "send_message_api_searches__search_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Send Message"
       }
     },
     "/api/searches/{search_id}/runs": {

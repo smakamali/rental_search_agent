@@ -16,7 +16,7 @@ export default defineConfig({
   testDir: "e2e-service",
   outputDir: "test-results/service",
   fullyParallel: true,
-  workers: 4,
+  workers: process.env.CI ? 4 : 8, // they mostly wait
   reporter: "list",
   use: { baseURL: origin, channel: "chrome" },
   projects: [
@@ -29,7 +29,7 @@ export default defineConfig({
       cwd: "..",
       url: `http://127.0.0.1:${API}/api/health`,
       timeout: 60_000,
-      env: { DATABASE_URL: database, PUBLIC_ORIGIN: origin, WORKER_THREADS: "4", LOG_LEVEL: "WARNING" },
+      env: { DATABASE_URL: database, PUBLIC_ORIGIN: origin, WORKER_THREADS: "8", LOG_LEVEL: "WARNING" },
     },
     {
       command: `npm run build && npx next start -p ${WEB}`,

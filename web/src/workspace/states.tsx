@@ -31,9 +31,9 @@ export const SearchNotFound = () => (
   </main>
 );
 
-export const FirstUse = () => (
-  <Message title="Choose a city and the number of bedrooms to start.">
-    <p className="max-w-md text-soft">Add a budget, a trip to work or anything else that matters, and each home will be ranked by how well it fits.</p>
+export const FirstUse = ({ filled }: { filled: boolean }) => (
+  <Message title={filled ? "Your defaults are filled in." : "Choose a city and the number of bedrooms to start."}>
+    <p className="max-w-md text-soft">{filled && "Change what is different this time, then search. "}Add a budget, a trip to work or anything else that matters, and each home will be ranked by how well it fits.</p>
   </Message>
 );
 
@@ -65,6 +65,17 @@ export const Failed = ({ children }: { children: React.ReactNode }) => (
     {children}
   </p>
 );
+
+/** What the assistant left out that the form cannot say, and how to get it back. */
+export function Narrowed({ by }: { by: string[] }) {
+  if (!by.length) return null;
+  const limits = by.map((limit, i) => (i ? limit : limit[0].toLowerCase() + limit.slice(1))).join(", ");
+  return (
+    <p className="rounded-control bg-hover px-3 py-2 text-small">
+      <span className="font-medium">Narrowed by the assistant: {limits}.</span> Ask it to show all again, or search again.
+    </p>
+  );
+}
 
 export function Warnings({ warnings }: { warnings: string[] }) {
   if (!warnings.length) return null;

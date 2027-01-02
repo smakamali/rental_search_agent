@@ -41,7 +41,7 @@ test("the tab is named after the search", async ({ page }) => {
   await page.goto("/search");
   await expect(page).toHaveTitle("Your searches | Home search");
   await page.getByRole("link", { name: "Homes to buy" }).click();
-  const title = "Buy in Vancouver, Burnaby, up to $1,000,000, 2+ bedrooms | Home search";
+  const title = "Homes to buy | Home search"; // a name, if it has one
   await expect(page).toHaveTitle(title);
   await page.goto("/search/sample-buy");
   await expect(page).toHaveTitle(title);

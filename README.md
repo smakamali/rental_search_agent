@@ -46,12 +46,12 @@ Google sign-in: copy [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml
 
 ### Web app (in progress)
 
-The app that will replace Streamlit: screens in `web/`, and a service with sign-in, saved searches and daily limits. Chat and listing analysis are not in it yet. Needs Node 24 and Docker.
+The app that will replace Streamlit: screens in `web/`, and a service with sign-in and daily limits. It has all that Streamlit has except guest mode, and adds saved searches. It is not hosted yet. Needs Node 24 and Docker.
 
 ```bash
 pip install -e ".[dev,web]"
 docker compose -f deploy/compose.yaml up -d --wait   # Postgres, on port 5433
-python scripts/dev_service.py --samples              # made-up homes, no keys, free
+python scripts/dev_service.py --samples              # made-up homes and assistant, no keys, free
 ```
 
 And in another terminal:
@@ -62,7 +62,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3100 and sign in with any address at `example.com`. With `--real` instead of `--samples`, searches use the keys in `.env` and **cost money**. To see only the screens, without the service, use `npm run dev:samples`.
+Open http://localhost:3100 and sign in with any address at `example.com`. With `--real` instead of `--samples`, searches, messages to the assistant, AI summaries and routes use the keys in `.env` and **cost money**. To see only the screens, without the service, use `npm run dev:samples`.
 
 Who may use it, and how much was used today:
 
@@ -71,6 +71,7 @@ rental-search-admin invite add someone@example.org   # or a domain: @example.org
 rental-search-admin invite list --requested          # people waiting for an answer
 rental-search-admin pause                            # stop all paid work; resume starts it again
 rental-search-admin usage
+rental-search-admin import-preferences PATH          # bring over the defaults people saved in Streamlit
 ```
 
 These read `DATABASE_URL`, `PUBLIC_ORIGIN` and `SESSION_SECRET` from `.env`. See [Configuration](docs/configuration.md#web-service).

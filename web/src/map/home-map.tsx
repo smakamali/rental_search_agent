@@ -3,7 +3,7 @@
 import { cn } from "@/lib/cn";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Home, ListingType } from "@/api/types";
+import type { Home, ListingType, Route } from "@/api/types";
 import { Segmented } from "@/components/ui/segmented";
 import { priceWord } from "@/lib/format";
 import type { PinLabel } from "@/lib/workspace-state";
@@ -20,6 +20,8 @@ export interface MapProps {
   selectedId: string | null;
   hotId: string | null;
   onSelect: (id: string) => void;
+  /** Drawn on Google's map only, which its terms ask for. */
+  route?: Route | null;
 }
 
 /** Google draws its logo in the lower-left corner, and its terms say nothing may cover it. */

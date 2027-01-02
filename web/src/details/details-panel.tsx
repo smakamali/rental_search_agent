@@ -2,12 +2,15 @@
 
 import { ArrowLeftIcon, XIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
-import type { Home } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Details } from "./details";
+import { Details, type DetailsProps } from "./details";
 
 /** Beside the results on a laptop, and a page of its own on a phone. */
-export function DetailsPanel({ home, onClose }: { home: Home | undefined; onClose: () => void }) {
+export function DetailsPanel({
+  home,
+  onClose,
+  ...rest
+}: Omit<DetailsProps, "home" | "headingRef"> & { home: DetailsProps["home"] | undefined; onClose: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -40,7 +43,7 @@ export function DetailsPanel({ home, onClose }: { home: Home | undefined; onClos
         </Button>
       </div>
       {home ? (
-        <Details home={home} headingRef={heading} />
+        <Details home={home} headingRef={heading} {...rest} />
       ) : (
         <div className="grid gap-2 py-6">
           <h2 ref={heading} tabIndex={-1} className="text-lead focus-visible:outline-none">

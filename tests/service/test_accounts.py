@@ -192,6 +192,8 @@ def test_a_sign_in_that_does_not_finish_returns_to_the_start(google_app, session
     [
         ("/search/abc", "/search/abc"),
         ("/search/abc/listing/1?x=1", "/search/abc/listing/1?x=1"),
+        ("/account", "/account"),
+        ("/accounts", "/search"),
         ("//evil.example", "/search"),
         ("https://evil.example", "/search"),
         ("/\\evil.example", "/search"),

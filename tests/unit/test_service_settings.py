@@ -20,7 +20,7 @@ def test_reads_the_environment():
     assert (settings.rankings_user, settings.rankings_app) == (100, 1000)
     assert settings.dev_sign_in is True
     assert settings.signup_mode == "invite"
-    assert settings.worker_threads == 2
+    assert settings.worker_threads == 4
 
 
 @pytest.mark.parametrize("name", ["DATABASE_URL", "PUBLIC_ORIGIN", "SESSION_SECRET"])

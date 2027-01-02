@@ -2,8 +2,8 @@
  * Stands in for the service. It shows made-up homes and never goes online. Each search is a
  * situation to look at, so the screens themselves need no test switches.
  */
-import type { FailureCode, RunEvent, SearchClient, SearchView, Stage } from "@/api/client";
-import type { ChecklistItem, Criteria, Home, ListingType, Region } from "@/api/types";
+import type { ChatMessage, FailureCode, RunEvent, SearchClient, SearchView, Stage } from "@/api/client";
+import type { ChatItem, ChecklistItem, Criteria, Home, ListingType, Region, Route, Summary } from "@/api/types";
 import { money } from "@/lib/format";
 import criteriaJson from "./criteria.json";
 import regionsJson from "./regions.json";
@@ -48,9 +48,7 @@ function hundred(): Home[] {
   return renumber(homes.sort((a, b) => (b.match_pct ?? -1) - (a.match_pct ?? -1)));
 }
 
-interface Sample extends SearchView {
-  title: string;
-}
+type Sample = SearchView;
 
 const view = (id: string, title: string, criteria: Criteria, homes: Home[] | null, change: Partial<SearchView> = {}): Sample => ({
   id,
@@ -65,6 +63,13 @@ const view = (id: string, title: string, criteria: Criteria, homes: Home[] | nul
   can_rerank: Boolean(homes?.length),
   expired: false,
   active_run: null,
+  saved: false,
+  searched_at: homes && "2027-01-01T12:00:00Z",
+  narrowed: [],
+  conversation: [],
+  unsent: null,
+  defaults: null,
+  budgets: { for_rent: null, for_sale: null },
   ...change,
 });
 
@@ -122,6 +127,50 @@ function search(c: Criteria): Home[] {
   return renumber(HOMES[c.listing_type].filter(fits).map((home) => withLimits(home, c)));
 }
 
+const item = (id: string, kind: ChatItem["kind"], text: string, more: Partial<ChatItem> = {}): ChatItem => ({
+  id,
+  kind,
+  text,
+  choices: [],
+  multiple: false,
+  answer: null,
+  ...more,
+});
+
+/** What the pretend assistant does with a few kinds of request. */
+function reply(before: Sample, words: string): { step?: string; text: string; note?: string; change?: Partial<Sample>; ask?: string[] } {
+  const amount = /\$\s?([\d,]+)/.exec(words);
+  if (amount) {
+    const criteria = { ...(before.homes ? before.criteria : RENT), budget_max: Number(amount[1].replaceAll(",", "")) };
+    const homes = search(criteria);
+    const note = `Search changed. ${criteria.listing_type === "for_rent" ? "Rent" : "Price"} up to ${money(criteria.budget_max)}.`;
+    return { step: "Searching listings", text: `**${homes.length} homes** fit. Number 1 is at ${homes[0]?.address ?? "no address"}.`, note, change: { criteria, homes, can_rerank: homes.length > 0 } };
+  }
+  if (/apartment/i.test(words) && before.homes) {
+    const homes = before.homes.filter((home) => home.house_category === "Apartment");
+    return { step: "Narrowing the homes", text: `${homes.length} of them are apartments.`, change: { homes: renumber(homes), narrowed: ["Apartment only"] } };
+  }
+  if (/compare|best/i.test(words) && before.homes) {
+    return { text: before.homes.slice(0, 3).map((home, i) => `${i + 1}. **${home.address.split(",")[0]}**: ${money(home.price ?? 0)}, ${home.match_pct ?? 0}% match`).join("\n") };
+  }
+  if (/help/i.test(words)) return { text: "What matters most to you?", ask: ["A short trip to work", "A low price", "More space"] };
+  return { text: "This is a sample, so I only know a few answers. Try “up to $2,500”, “show only apartments” or “compare the best three”." };
+}
+
+const SUMMARY: Summary = {
+  text: "A sample summary. With the service, the model reads the listing and says in a few sentences what stands out for you.",
+  matches: ["Fits your budget", "Enough bedrooms"],
+  gaps: ["The listing does not mention pets"],
+};
+const ROUTE: Route = {
+  minutes: 22,
+  parts: [
+    { mode: "walk", minutes: 5, line: null, from_stop: null, to_stop: null, path: [] },
+    { mode: "transit", minutes: 14, line: "Expo Line", from_stop: "Commercial", to_stop: "Waterfront", path: [] },
+    { mode: "walk", minutes: 3, line: null, from_stop: null, to_stop: null, path: [] },
+  ],
+};
+
 export function createSampleClient({ stageMs = 700 }: { stageMs?: number } = {}): SearchClient {
   const searches = new Map(startingSearches().map((s) => [s.id, s]));
   const stopped = new Set<string>();
@@ -130,9 +179,10 @@ export function createSampleClient({ stageMs = 700 }: { stageMs?: number } = {})
 
   return {
     list: async () =>
-      [...searches.values()].map(({ id, title, criteria, homes, expired }) => ({
+      [...searches.values()].map(({ id, title, saved, criteria, homes, expired }) => ({
         id,
         title,
+        saved,
         criteria,
         home_count: homes?.length ?? null,
         expired,
@@ -147,10 +197,55 @@ export function createSampleClient({ stageMs = 700 }: { stageMs?: number } = {})
     async *follow() {}, // nothing here runs without the page
     get: async (id) => searches.get(id) ?? null,
     regions: async () => regionsJson as Region[],
-    async *run({ id }, criteria, _action, signal): AsyncGenerator<RunEvent> {
+    summary: async () => {
+      await wait();
+      return SUMMARY;
+    },
+    route: async () => {
+      await wait();
+      return ROUTE;
+    },
+    update: async (id, change) => void searches.set(id, { ...searches.get(id)!, ...change }),
+    remove: async (id) => void searches.delete(id),
+    exportUrl: () => null,
+    account: null,
+    async *send({ id }, message: ChatMessage, signal): AsyncGenerator<RunEvent> {
       const before = searches.get(id);
       if (!before) throw new Error(`No search ${id}`);
-      const fetches = before.homes === null || FETCH_FIELDS.some((key) => !same(criteria[key], before.criteria[key]));
+      const runId = `sample-run-${++count}`;
+      const words = "text" in message ? message.text : message.selected.join(", ");
+      yield { type: "started", runId };
+      await wait();
+      if (id === "sample-down" || stopped.has(runId)) {
+        const view = { ...before, unsent: words };
+        return yield { type: "failed", failure: { code: stopped.has(runId) ? "cancelled" : "assistant_unavailable", runId }, view };
+      }
+      const { step, text, note, change, ask } = reply(before, words);
+      if (step) {
+        yield { type: "step", seq: 1, label: step };
+        await wait();
+        yield { type: "stepDone", seq: 1, ok: true };
+      }
+      for (const word of ask ? [] : text.split(/(?<= )/)) {
+        yield { type: "text", text: word };
+        await new Promise((done) => setTimeout(done, stageMs / 20));
+        if (signal?.aborted) return;
+      }
+      const earlier = before.conversation.map((said) => (message.questionId === said.id ? { ...said, answer: [words] } : said));
+      const conversation = [...earlier];
+      const add = (...more: Parameters<typeof item> extends [string, ...infer Rest] ? Rest : never) => conversation.push(item(`${runId}-${conversation.length}`, ...more));
+      if (!message.questionId) add("user", words);
+      if (ask) add("question", text, { choices: ask });
+      else add("assistant", text);
+      if (note) add("note", note);
+      const after: Sample = { ...before, ...change, version: before.version + 1, conversation, unsent: null };
+      searches.set(id, after);
+      yield { type: "finished", view: after };
+    },
+    async *run({ id }, criteria, _action, signal, again): AsyncGenerator<RunEvent> {
+      const before = searches.get(id);
+      if (!before) throw new Error(`No search ${id}`);
+      const fetches = again || before.homes === null || FETCH_FIELDS.some((key) => !same(criteria[key], before.criteria[key]));
       const runId = `sample-run-${++count}`;
       const fail = (code: FailureCode): RunEvent => ({ type: "failed", failure: { code, runId, scope: "user", needed: 2, left: 0 }, view: before });
       yield { type: "started", runId };
@@ -174,6 +269,8 @@ export function createSampleClient({ stageMs = 700 }: { stageMs?: number } = {})
         homes,
         can_rerank: Boolean(homes?.length),
         expired: false,
+        narrowed: [],
+        searched_at: fetches ? new Date().toISOString() : before.searched_at,
         warnings: unscored ? [NOT_RESCORED] : [],
       };
       searches.set(id, after);

@@ -202,7 +202,7 @@ def log_stage(
     Optional ``ctx`` fields are appended as ``key=value`` (secret-looking keys
     are omitted). If a ``run_id`` is set via ``set_run_id``, it is included
     unless already present in ``ctx``. On exception, logs at WARNING with
-    ``exc_info=True`` (start/end still use ``level``).
+    where it happened, without its message (start/end still use ``level``).
     """
     extras = dict(ctx)
     rid = get_run_id()
@@ -213,14 +213,14 @@ def log_stage(
     started = time.perf_counter()
     try:
         yield
-    except Exception:
+    except Exception as error:
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         logger.warning(
-            "stage error name=%s elapsed_ms=%.1f%s",
+            "stage error name=%s elapsed_ms=%.1f%s: %s",
             name,
             elapsed_ms,
             ctx_suffix,
-            exc_info=True,
+            describe_error(error),
         )
         raise
     else:

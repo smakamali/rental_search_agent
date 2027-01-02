@@ -11,6 +11,7 @@ from typing import Any, Optional, Sequence, Union
 from rental_search_agent.agent import current_date_context
 from rental_search_agent.analysis_view import normalize_ai_listing_summary
 from rental_search_agent.api_config import get_llm_client_and_model
+from rental_search_agent.logging_config import describe_error
 from rental_search_agent.match_scoring import score_listings_by_preferences
 from rental_search_agent.models import Listing
 from rental_search_agent.preferred_directions import chat_direction_override, format_facing_suffix
@@ -77,10 +78,6 @@ def analyze_listing_against_preferences(
     if not preferences_text and effective_prefs is None and not stored_prefs and not chat_criteria:
         raise ValueError("preferences_text is required and must be non-empty.")
 
-    blob = listing_to_text_blob(listing)
-    if not blob.strip():
-        blob = " "
-
     chat = dict(chat_criteria or {})
     narrative_source = preferences_text
     qual_from_text = qualitative_from_preferences_text(preferences_text)
@@ -119,7 +116,7 @@ def analyze_listing_against_preferences(
     except ValueError:
         raise
     except Exception as e:
-        logger.warning("Listing analysis scoring failed: %s", e, exc_info=True)
+        logger.warning("Listing analysis scoring failed: %s", describe_error(e))
         raise ValueError(f"Failed to compute match score: {e}") from e
 
     narrative_prefs = narrative_source or prefs.qualitative_preferences or ""
@@ -129,53 +126,55 @@ def analyze_listing_against_preferences(
     if not narrative_prefs.strip():
         narrative_prefs = "User search preferences (structured)."
 
-    key_matches: list[str] = []
-    key_gaps: list[str] = []
-    ai_listing_summary: Optional[str] = None
-
     # Narrative LLM is optional: scores alone are enough to render Analysis.
     # Failures are logged; the UI falls back to a deterministic summary.
-    client, model = get_llm_client_and_model()
-    user_content = (
-        f"{current_date_context().strip()}\n\nListing:\n{blob}\n\nUser preferences:\n{narrative_prefs}"
-    )
-    ctx = (conversation_context or "").strip()
-    if ctx:
-        user_content += f"\n\nAdditional context from conversation:\n{ctx}"
+    llm = get_llm_client_and_model()
     try:
-        response = client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": _ANALYSIS_SYSTEM_PROMPT},
-                {"role": "user", "content": user_content},
-            ],
-            response_format={"type": "json_object"},
-            temperature=0,
-        )
-        content = (response.choices[0].message.content or "{}").strip()
-        try:
-            raw = json.loads(content)
-        except json.JSONDecodeError as e:
-            logger.warning("Listing analysis invalid JSON: %r (%s)", content, e)
-            raw = {}
-        if not isinstance(raw, dict):
-            raw = {}
-        matches_raw = raw.get("key_matches")
-        gaps_raw = raw.get("key_gaps")
-        if not isinstance(matches_raw, list):
-            matches_raw = []
-        if not isinstance(gaps_raw, list):
-            gaps_raw = []
-        key_matches = [str(x).strip() for x in matches_raw if str(x).strip()][:_MAX_MATCHES]
-        key_gaps = [str(x).strip() for x in gaps_raw if str(x).strip()][:_MAX_GAPS]
-        ai_listing_summary = normalize_ai_listing_summary(raw.get("ai_listing_summary"))
+        described = describe_listing(listing, narrative_prefs, conversation_context, llm=llm)
     except Exception as e:
-        logger.warning("Listing analysis LLM call failed: %s", e, exc_info=True)
+        logger.warning("Listing analysis LLM call failed: %s", describe_error(e))
+        described = {"key_matches": [], "key_gaps": [], "ai_listing_summary": None}
 
     return {
         "match_score_pct": match_score_pct,
         "score_breakdown": score_breakdown,
-        "key_matches": key_matches,
-        "key_gaps": key_gaps,
-        "ai_listing_summary": ai_listing_summary,
+        **described,
     }
+
+
+def describe_listing(
+    listing: Union[Listing, dict], preferences_text: str, context: Optional[str] = None, *, llm: Optional[tuple] = None
+) -> dict[str, Any]:
+    """Have the model write about a listing: ai_listing_summary, key_matches and key_gaps. No scores.
+
+    Raises when the model fails or answers with something that is not JSON.
+    """
+    client, model = llm or get_llm_client_and_model()
+    user_content = (
+        f"{current_date_context().strip()}\n\nListing:\n{listing_to_text_blob(listing).strip() or ' '}"
+        f"\n\nUser preferences:\n{preferences_text}"
+    )
+    if ctx := (context or "").strip():
+        user_content += f"\n\nAdditional context from conversation:\n{ctx}"
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": _ANALYSIS_SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ],
+        response_format={"type": "json_object"},
+        temperature=0,
+        timeout=60,
+    )
+    raw = json.loads((response.choices[0].message.content or "{}").strip())
+    if not isinstance(raw, dict):
+        raw = {}
+    return {
+        "key_matches": _texts(raw.get("key_matches"), _MAX_MATCHES),
+        "key_gaps": _texts(raw.get("key_gaps"), _MAX_GAPS),
+        "ai_listing_summary": normalize_ai_listing_summary(raw.get("ai_listing_summary")),
+    }
+
+
+def _texts(value: Any, most: int) -> list[str]:
+    return [str(x).strip() for x in value if str(x).strip()][:most] if isinstance(value, list) else []

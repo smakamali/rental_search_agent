@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import sqlite3
 import sys
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,6 +19,16 @@ from rental_search_agent.auth_allowlist import parse_allowlist
 from rental_search_agent.db.access import parse_entry, set_invite
 from rental_search_agent.db.limits import day_start, is_paused, set_paused
 from rental_search_agent.db.models import Invite, UsageEvent, User
+from rental_search_agent.db.preferences import import_defaults
+
+
+_KINDS = (
+    ("city_search", "City searches"),
+    ("ranking", "Ranking updates"),
+    ("chat_message", "Messages"),
+    ("summary", "Summaries"),
+    ("route", "Routes"),
+)
 
 
 def main(argv: list[str] | None = None, sessions: sessionmaker[Session] | None = None) -> int:
@@ -29,6 +42,8 @@ def main(argv: list[str] | None = None, sessions: sessionmaker[Session] | None =
     commands.add_parser("pause", help="stop all paid work now")
     commands.add_parser("resume")
     commands.add_parser("usage", help="what was used today")
+    old = commands.add_parser("import-preferences", help="bring over the defaults people saved in Streamlit")
+    old.add_argument("path", help="the preferences.db file, which is only read")
     args = parser.parse_args(argv)
 
     if sessions is None:
@@ -36,6 +51,8 @@ def main(argv: list[str] | None = None, sessions: sessionmaker[Session] | None =
     with sessions.begin() as db:
         if args.command == "invite":
             return _invite(db, args)
+        if args.command == "import-preferences":
+            return _import_preferences(db, args.path)
         if args.command == "usage":
             _usage(db)
         else:
@@ -82,12 +99,26 @@ def _invite(db: Session, args: argparse.Namespace) -> int:
     return 0
 
 
+def _import_preferences(db: Session, path: str) -> int:
+    try:
+        with closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)) as old:
+            saved = "select user_id, email, name, prefs_json from users join preferences using (user_id)"
+            people = old.execute(saved).fetchall()
+    except sqlite3.Error:
+        print(f"{path} is not a file of saved preferences.", file=sys.stderr)
+        return 2
+    # Without an email there is no account to make.
+    done = [import_defaults(db, sub, email, name or "", json.loads(prefs)) for sub, email, name, prefs in people if email]
+    print(f"{sum(done)} imported.")
+    return 0
+
+
 def _usage(db: Session) -> None:
     today = UsageEvent.created_at >= day_start(datetime.now(timezone.utc))
     units = func.sum(UsageEvent.units)
     if is_paused(db):
         print("Paid work is paused.")
-    for kind, name in (("city_search", "City searches"), ("ranking", "Ranking updates")):
+    for kind, name in _KINDS:
         print(f"{name} today: {db.scalar(select(units).where(today, UsageEvent.kind == kind)) or 0}")
         people = (
             select(User.email, units)

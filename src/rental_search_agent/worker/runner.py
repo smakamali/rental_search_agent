@@ -5,20 +5,18 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from rental_search_agent.api.schemas import Criteria
 from rental_search_agent.api.views import criteria_to_prefs
-from rental_search_agent.auth_principal import Principal
 from rental_search_agent.backends import get_search_backend
 from rental_search_agent.capability_policy import CapabilityPolicy
-from rental_search_agent.db.limits import is_paused
 from rental_search_agent.db.models import Run, Search
-from rental_search_agent.db.runs import add_event, finish, held_run
-from rental_search_agent.db.searches import NotFound, lock_search, save_state
+from rental_search_agent.db.runs import add_event, finish
+from rental_search_agent.db.searches import save_state
 from rental_search_agent.db.state_codec import state_from_json
 from rental_search_agent.logging_config import clear_run_id, describe_error, set_run_id
 from rental_search_agent.search_progress import (
@@ -31,7 +29,11 @@ from rental_search_agent.search_progress import (
 )
 from rental_search_agent.service_settings import ServiceSettings
 from rental_search_agent.session_runtime import clear_runtime, set_runtime
+from rental_search_agent.worker.chat import ChatJob
+from rental_search_agent.worker.job import Job, Stop, utc_now
 from rental_search_agent.worker.messages import UNRANKED, missed_cities, people_warnings, step_failed
+from rental_search_agent.worker.summary import SummaryJob
+from rental_search_agent.workflows.chat_criteria import narrowing
 from rental_search_agent.workflows.preference_search import run_preference_search
 from rental_search_agent.workflows.state import SearchState
 
@@ -46,20 +48,12 @@ STAGES = {
 }
 
 
-class _Stop(Exception):
-    """End the run early. ``code`` is None when the run is no longer ours to end."""
-
-    def __init__(self, code: str | None) -> None:
-        super().__init__(code)
-        self.code = code
-
-
 def execute(run_id: UUID, *, worker: str, sessions: sessionmaker[Session], settings: ServiceSettings) -> None:
     """Run what ``claim`` gave this worker, and record how it ended."""
     set_run_id(str(run_id))
     try:
-        _Execution(run_id, worker, sessions).run()
-    except _Stop as stop:
+        _job(run_id, worker, sessions, settings).run()
+    except Stop as stop:
         if stop.code:
             _end(sessions, run_id, worker, stop.code)
         else:
@@ -74,74 +68,44 @@ def execute(run_id: UUID, *, worker: str, sessions: sessionmaker[Session], setti
 
 def _end(sessions: sessionmaker[Session], run_id: UUID, worker: str, code: str) -> None:
     with sessions.begin() as db:
-        finish(db, run_id, worker, "cancelled" if code == "cancelled" else "failed", code, _now())
+        finish(db, run_id, worker, "cancelled" if code == "cancelled" else "failed", code, utc_now())
 
 
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
+class SearchJob(Job):
+    """A search or a new ranking, asked for in the form."""
 
+    def load(self, run: Run, search: Search) -> None:
+        self.fresh = bool((run.request or {}).get("fresh"))
+        self.before = state_from_json(search.state)
 
-class _Execution:
-    def __init__(self, run_id: UUID, worker: str, sessions: sessionmaker[Session]) -> None:
-        self.run_id, self.worker, self.sessions = run_id, worker, sessions
-
-    def run(self) -> None:
-        with self._ours() as (db, run):
-            self._may_go_on(db, run)
-            self.user_id, self.search_id, self.kind, self.criteria = run.user_id, run.search_id, run.kind, run.criteria
-            self.before = state_from_json(db.get_one(Search, run.search_id).state)
-        principal = Principal(kind="authenticated", user_id=str(self.user_id))
-        set_runtime(principal, prefs_holder={})  # never anyone's saved preferences
+    def work(self) -> None:
+        set_runtime(self.principal, prefs_holder={})  # never anyone's saved preferences
         outcome = run_preference_search(
             self.before,
             criteria_to_prefs(Criteria.model_validate(self.criteria)),
             None,
-            policy=CapabilityPolicy(principal=principal),
+            policy=CapabilityPolicy(principal=self.principal),
+            fresh=self.fresh,
+            only=narrowing(self.before.messages, self.before.display_list),
             progress=self._progress,
             checkpoint=self._checkpoint,
             fetching=self._fetching,
         )
         if outcome.status == "failed":
-            raise _Stop("source_unavailable")
+            raise Stop("source_unavailable")
         if outcome.status == "rejected":  # start_run checked these criteria, so this is our mistake
             raise RuntimeError("a planned run was rejected")
         warnings = people_warnings(outcome.state, self.criteria.get("qualitative_preferences") or "")
         needs = "ranking" if step_failed(warnings) and outcome.state.search_master else None
-        with self.sessions.begin() as db:
-            search = self._search(db)
-            if not finish(db, self.run_id, self.worker, "succeeded", None, _now()):
-                raise _Stop(None)
+        with self.finishing() as (_db, search):
             self._save(search, outcome.state, needs=needs, warnings=warnings, content_days=None)
 
-    @contextmanager
-    def _ours(self) -> Iterator[tuple[Session, Run]]:
-        """A short transaction with the run held, unless it was given up or deleted meanwhile."""
-        with self.sessions.begin() as db:
-            run = held_run(db, self.run_id, self.worker)
-            if run is None:
-                raise _Stop(None)
-            yield db, run
-
-    @staticmethod
-    def _may_go_on(db: Session, run: Run) -> None:
-        if run.cancel_requested:
-            raise _Stop("cancelled")
-        if is_paused(db):
-            raise _Stop("paused")
-
-    def _search(self, db: Session) -> Search:
-        """Held before the run, as everywhere, so that two transactions cannot wait for each other."""
-        try:
-            return lock_search(db, self.user_id, self.search_id)
-        except NotFound:
-            raise _Stop(None) from None
-
     def _save(self, search: Search, state: SearchState, **how) -> None:
-        save_state(search, state, criteria=self.criteria, now=_now(), **how)
+        save_state(search, state, criteria=self.criteria, now=utc_now(), **how)
 
     def _progress(self, name: str, phase: str, _ok: bool = True, _count: int | None = None) -> None:
         if phase == PHASE_START and name in STAGES:
-            with self._ours() as (db, _run):
+            with self.ours() as (db, _run):
                 add_event(db, self.run_id, "stage", {"stage": STAGES[name]})
 
     @contextmanager
@@ -149,9 +113,9 @@ class _Execution:
         """The last look before money is spent."""
         if self.kind != "search":
             raise RuntimeError("a ranking update tried to fetch")
-        with self._ours() as (db, run):
-            self._may_go_on(db, run)
-            run.fetch_started_at = _now()
+        with self.ours() as (db, run):
+            self.may_go_on(db, run)
+            run.fetch_started_at = utc_now()
         yield
 
     def _checkpoint(self, state: SearchState) -> None:
@@ -160,10 +124,8 @@ class _Execution:
             return
         found = bool(state.search_master)
         with self.sessions.begin() as db:
-            search = self._search(db)
-            run = held_run(db, self.run_id, self.worker)
-            if run is None:
-                raise _Stop(None)
+            search = self.search(db)
+            run = self.hold(db)
             self._save(
                 search,
                 state,
@@ -173,4 +135,15 @@ class _Execution:
             )
             cancelled = run.cancel_requested
         if cancelled:
-            raise _Stop("cancelled")
+            raise Stop("cancelled")
+
+
+_JOBS = {"search": SearchJob, "rerank": SearchJob, "chat": ChatJob, "summary": SummaryJob}
+
+
+def _job(run_id: UUID, worker: str, sessions: sessionmaker[Session], settings: ServiceSettings) -> Job:
+    with sessions() as db:
+        kind = db.scalar(select(Run.kind).where(Run.id == run_id))
+    if kind is None:  # deleted since it was claimed
+        raise Stop(None)
+    return _JOBS[kind](run_id, worker, sessions, settings)

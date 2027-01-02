@@ -131,7 +131,7 @@ def _scored(kind: str, homes: list[dict], budget: int) -> list[dict]:
             proximity_rules=[RULE.model_dump()],
         )
     ranked = with_display_rank(scored + plain)
-    return [{**h, "match_pct": home_from_listing(h).match_pct} for h in ranked]
+    return [{**h, **home_from_listing(h).model_dump(include={"match_pct", "highlights"})} for h in ranked]
 
 
 def build(out: Path) -> None:

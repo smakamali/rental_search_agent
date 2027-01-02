@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import type { Failure } from "@/api/client";
+import type { Failure, RunKind } from "@/api/client";
 import { failureText } from "./failure-text";
 
-const say = (failure: Partial<Failure>, { action = "search", kept = true }: { action?: "search" | "rerank"; kept?: boolean } = {}) =>
+const say = (failure: Partial<Failure>, { action = "search", kept = true }: { action?: RunKind; kept?: boolean } = {}) =>
   failureText({ code: "internal", runId: null, ...failure }, action, kept);
 
 test("a limit says whose it is and what would help", () => {
@@ -33,4 +33,14 @@ test("a run that could not start says what it was", () => {
     "We are busy right now and could not start your search. It did not use any of today's searches. Try again in a few minutes.",
   );
   expect(say({ code: "not_started" }, { action: "rerank" })).toBe("We are busy right now and could not update the ranking. Try again in a few minutes.");
+});
+
+test("the assistant speaks of messages, not of searches", () => {
+  const chat = { action: "chat" } as const;
+  expect(say({ code: "limit_reached", scope: "user", needed: 1, left: 0 }, chat)).toBe(
+    "You have sent as many messages as today allows. The search form still works, and you can write again tomorrow.",
+  );
+  expect(say({ code: "limit_reached", scope: "app" }, chat)).toBe("The app has reached today's limit for everyone. Try again tomorrow.");
+  expect(say({ code: "cancelled" }, chat)).toBe("Stopped.");
+  expect(say({ code: "worker_lost" }, chat)).toBe("Something went wrong on our side. Try again.");
 });

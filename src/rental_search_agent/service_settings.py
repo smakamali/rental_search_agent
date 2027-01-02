@@ -27,6 +27,12 @@ class ServiceSettings:
     city_searches_app: int
     rankings_user: int
     rankings_app: int
+    chat_messages_user: int
+    chat_messages_app: int
+    summaries_user: int
+    summaries_app: int
+    routes_user: int
+    routes_app: int
     worker_threads: int
 
     @classmethod
@@ -48,7 +54,13 @@ class ServiceSettings:
             city_searches_app=read.count("LIMIT_CITY_SEARCHES_APP", 300),
             rankings_user=read.count("LIMIT_RANKINGS_USER", 100),
             rankings_app=read.count("LIMIT_RANKINGS_APP", 1000),
-            worker_threads=read.count("WORKER_THREADS", 2, least=1),
+            chat_messages_user=read.count("LIMIT_CHAT_MESSAGES_USER", 100),
+            chat_messages_app=read.count("LIMIT_CHAT_MESSAGES_APP", 1000),
+            summaries_user=read.count("LIMIT_SUMMARIES_USER", 30),
+            summaries_app=read.count("LIMIT_SUMMARIES_APP", 300),
+            routes_user=read.count("LIMIT_ROUTES_USER", 100),
+            routes_app=read.count("LIMIT_ROUTES_APP", 1000),
+            worker_threads=read.count("WORKER_THREADS", 4, least=1),
         )
 
 

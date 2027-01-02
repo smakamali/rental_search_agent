@@ -11,7 +11,7 @@ const PROBLEMS: Record<string, string> = {
 };
 
 /** Only ever a page of ours. The service checks it again. */
-const ourPage = (next: string | null) => (next && /^\/search(?:[/?][^\\\s]*)?$/.test(next) ? next : "/search");
+const ourPage = (next: string | null) => (next && /^\/(?:account|search(?:[/?][^\\\s]*)?)$/.test(next) ? next : "/search");
 
 export function StartPage() {
   const params = useSearchParams();

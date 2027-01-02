@@ -93,3 +93,15 @@ test("signing out forgets everything and starts over", async () => {
   expect(asked.at(-1)!.route).toBe("POST /api/auth/sign-out");
   expect(queries.getQueryCache().getAll()).toEqual([]);
 });
+
+test("the account page is open to anyone signed in", async () => {
+  routes["GET /api/me"] = [200, { ...ann, access: "revoked" }];
+  renderWithService(<AccessGate anyone>the page</AccessGate>);
+  expect(await screen.findByText("the page")).toBeVisible();
+});
+
+test("someone who may not search can still reach their account", async () => {
+  routes["GET /api/me"] = [200, { ...ann, access: "revoked" }];
+  open();
+  expect(await screen.findByRole("link", { name: "Your account" })).toHaveAttribute("href", "/account");
+});

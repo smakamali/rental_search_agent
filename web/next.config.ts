@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
   },
   // There is nobody to sign in with sample homes.
   async redirects() {
-    return !SAMPLES ? [] : [{ source: "/", destination: "/search", permanent: false }];
+    return !SAMPLES ? [] : ["/", "/account"].map((source) => ({ source, destination: "/search", permanent: false }));
   },
   // The service answers under our own address, so its cookies need no other rules.
   async rewrites() {

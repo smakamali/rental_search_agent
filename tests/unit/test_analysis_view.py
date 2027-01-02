@@ -1,5 +1,7 @@
 """Tests for listing-analysis view-model, gauges, and requirement precedence."""
 
+import pytest
+
 from rental_search_agent.analysis_view import (
     _build_highlights,
     build_analysis_view,
@@ -235,6 +237,27 @@ class TestAnalysisView:
         joined = " ".join(h.body for h in view.highlights)
         assert "2 min" in joined or "$879,000" in joined or "2 bedrooms" in joined
         assert all(h.icon_key for h in view.highlights)
+
+    @pytest.mark.parametrize(
+        "place, minutes, title",
+        [
+            ("nearest transit station", 4, "Excellent transit access"),
+            ("nearest transit station", 9, "Transit access"),
+            ("Strathcona Elementary", 4, "Short walk"),
+            ("Strathcona Elementary", 18, "Within walking distance"),
+        ],
+    )
+    def test_only_a_walk_to_transit_is_transit_access(self, place, minutes, title):
+        walk = checklist_item_to_row({
+            "id": f"proximity:{place}|walk",
+            "name": f"Walk to {place}",
+            "status": "met",
+            "observed": f"{minutes} min",
+            "required": "20 min",
+            "comparator": "≤",
+            "group": "proximity",
+        })
+        assert _build_highlights([walk])[0].title == title
 
     def test_combined_walk_drive_highlight_uses_walk_destination(self):
         walk = checklist_item_to_row({

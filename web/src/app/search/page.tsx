@@ -16,7 +16,6 @@ export default function SearchPage() {
         <h1 className="text-title">Find a home</h1>
         {SAMPLES && <p className="mt-2 text-soft">These homes are made up, so you can try both views without the service.</p>}
         <NewSearch />
-        <h2 className="mt-10 text-lead">Recent searches</h2>
         <SearchList />
       </main>
     </>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { SAMPLES } from "@/api/samples";
@@ -8,12 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Loading, Trouble } from "@/workspace/states";
 import { useAccessRequest, useMe, useSignOut } from "./account-api";
 
-/** Shows its content to invited people only. The service checks again for everything it sends. */
-export function AccessGate({ children }: { children: React.ReactNode }) {
-  return SAMPLES ? children : <Gate>{children}</Gate>;
+interface GateProps {
+  children: React.ReactNode;
+  /** Who is signed in, invited or not. */
+  anyone?: boolean;
 }
 
-function Gate({ children }: { children: React.ReactNode }) {
+/** Shows its content to invited people only. The service checks again for everything it sends. */
+export function AccessGate({ children, anyone = false }: GateProps) {
+  return SAMPLES ? children : <Gate anyone={anyone}>{children}</Gate>;
+}
+
+function Gate({ children, anyone }: GateProps) {
   const { data: me, isError, isFetching, refetch } = useMe();
   const router = useRouter();
   const signedOut = me === null;
@@ -21,8 +28,8 @@ function Gate({ children }: { children: React.ReactNode }) {
     if (signedOut) router.replace(`/?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   }, [signedOut, router]);
 
-  if (me?.access === "invited") return children;
-  if (me) return <NotInvited me={me} access={me.access} />;
+  if (me && (anyone || me.access === "invited")) return children;
+  if (me && me.access !== "invited") return <NotInvited me={me} access={me.access} />;
   if (isError && !isFetching) {
     return (
       <Trouble title="We could not reach the app." onRetry={() => void refetch()}>
@@ -56,6 +63,9 @@ function NotInvited({ me, access }: { me: Me; access: keyof typeof EXPLAINED }) 
         <p className="mt-6 w-full border-t pt-4 break-words">Signed in as {me.email}</p>
         <Button look="plain" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
           Sign out
+        </Button>
+        <Button asChild look="quiet" className="-ml-3 px-3">
+          <Link href="/account">Your account</Link>
         </Button>
         {(ask.isError || signOut.isError) && (
           <p role="alert" className="text-unmet">

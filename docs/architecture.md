@@ -115,7 +115,7 @@ The Next.js app that will replace Streamlit. Its screens ask only the client in 
 | `worker/` | Takes queued runs from Postgres and does them with the same `workflows/` Streamlit uses. Also deletes what has expired |
 | `db/` | Tables, migrations, access, daily limits, and how a search is stored |
 | `service_settings.py` | Settings, and the checks that stop an unsafe start |
-| `admin.py` | `rental-search-admin`: invites, the pause switch, today's use |
+| `admin.py` | `rental-search-admin`: invites, the pause switch, today's use, importing Streamlit's saved preferences |
 
 The browser's types come from the service: `python scripts/export_openapi.py` writes `web/openapi.json`, and `npm run types` turns it into `web/src/api/schema.d.ts`. Run both after changing `api/schemas.py`.
 
@@ -127,20 +127,36 @@ The browser's types come from the service: `python scripts/export_openapi.py` wr
 4. Progress is written as numbered events. The browser follows them over server-sent events, and after a dropped connection asks for those after the last one it saw.
 5. The results and the last event are saved in one transaction.
 
+**A message to the assistant** is a run like any other, with the same agent loop as Streamlit and the CLI. `worker/chat.py` adds what a shared service needs:
+
+- Every search the model makes is checked against the limits first, and a refusal is told to the model.
+- Each turn has at most 12 rounds. The last one must answer.
+- Homes are saved as soon as they are paid for, so stopping or failing later does not lose them.
+- Only the latest homes stay whole in the stored conversation. Earlier copies are cut down.
+- The model is sent less than is stored (`worker/model_messages.py`): only the newest list of homes, without the working of their scores, and with long descriptions cut when there are many homes. Analysing a home reads the whole listing.
+- What the assistant narrowed beyond the form, such as townhouses only, stays when the homes are ranked again. A new search from the form lifts it.
+- What changed is worked out by comparing the criteria before and after, not by asking the model.
+
+**A summary of a home** is asked for after it has been open for a second, and is the one kind of run that does not hold up others for the same search. It is kept with a fingerprint of the listing and the criteria, and written again only when those change. **A route** is one request to Google, answered directly by the API and never stored.
+
 **When it does not go to plan**
 
 - Homes that were paid for are kept, unranked, if a run is stopped or fails after fetching them.
 - A run whose worker died is marked failed after about a minute. It is never repeated automatically, because that could pay twice.
 - A run nobody starts within 2 minutes fails and gives its units back.
+- A message that gets no answer goes back into the input box. It still counts toward the day.
 - Code that changes both locks the search row first, then the run row.
 
 **What is kept, and for how long**
 
 | What | Until |
 |------|-------|
-| Listings, photo links and scores | 30 days after they were fetched, or sooner if the source says so. Ranking again does not extend it |
+| Listings, photo links, scores, AI summaries and the conversation | 30 days after they were fetched, or sooner if the source says so. Ranking again does not extend it |
 | Trip times | 24 hours after the search was last used. They are worked out again when it is opened |
-| Criteria, including trip addresses | Kept with the search. There is no delete button until milestone 5 |
+| Routes | Not stored |
+| Criteria, including trip addresses, and the name | Until the search or the account is deleted |
+| Defaults | Until they are cleared or the account is deleted |
+| What was used each day | Kept without a name after the account is deleted |
 | Progress events | 24 hours after the run |
 | Sign-ins | 30 days |
 
