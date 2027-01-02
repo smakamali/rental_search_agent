@@ -189,7 +189,7 @@ def test_click_after_a_chat_search_was_ranked_keeps_the_ranking(tmp_path, monkey
     with running_app(tmp_path, monkeypatch, prefs=PREFS, backend=backend) as (app, _):
         turns = iter(chat_search("Burnaby"))
 
-        def model(_client, _model, _messages, *, stream):
+        def model(_client, _model, _messages, *, stream, tool_choice="auto"):
             text, calls = next(turns)
             if text:
                 click()

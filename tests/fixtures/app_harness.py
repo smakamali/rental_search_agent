@@ -62,7 +62,7 @@ def running_app(tmp_path, monkeypatch, *, prefs, backend, guest=False, turns=(),
     prefs_path.write_text(json.dumps(prefs), encoding="utf-8")
     script = iter(turns)
 
-    def scripted_model(_client, _model, _messages, *, stream):
+    def scripted_model(_client, _model, _messages, *, stream, tool_choice="auto"):
         text, calls = next(script)
         if text:
             yield {"type": "text_delta", "delta": text}

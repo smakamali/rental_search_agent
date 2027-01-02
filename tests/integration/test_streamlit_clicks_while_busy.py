@@ -104,7 +104,7 @@ def test_warning_and_progress_are_shown_after_a_click_during_a_fetch(tmp_path, m
 def test_click_while_the_assistant_is_thinking_does_not_wait(tmp_path, monkeypatch, backend):
     thinking, go_on = threading.Event(), threading.Event()
 
-    def slow_model(_client, _model, _messages, *, stream):
+    def slow_model(_client, _model, _messages, *, stream, tool_choice="auto"):
         thinking.set()
         go_on.wait(TIMEOUT)
         yield {"type": "text_delta", "delta": "Hello."}
@@ -126,7 +126,7 @@ def test_homes_found_before_the_assistant_was_interrupted_are_kept(tmp_path, mon
     thinking, go_on = threading.Event(), threading.Event()
     rounds = iter([chat_search("Burnaby")])
 
-    def model(_client, _model, _messages, *, stream):
+    def model(_client, _model, _messages, *, stream, tool_choice="auto"):
         text, calls = next(rounds, ("Found some.", []))
         if text:
             thinking.set()

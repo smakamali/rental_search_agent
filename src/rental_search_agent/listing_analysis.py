@@ -11,6 +11,7 @@ from typing import Any, Optional, Sequence, Union
 from rental_search_agent.agent import current_date_context
 from rental_search_agent.analysis_view import normalize_ai_listing_summary
 from rental_search_agent.api_config import get_llm_client_and_model
+from rental_search_agent.logging_config import describe_error
 from rental_search_agent.match_scoring import score_listings_by_preferences
 from rental_search_agent.models import Listing
 from rental_search_agent.preferred_directions import chat_direction_override, format_facing_suffix
@@ -119,7 +120,7 @@ def analyze_listing_against_preferences(
     except ValueError:
         raise
     except Exception as e:
-        logger.warning("Listing analysis scoring failed: %s", e, exc_info=True)
+        logger.warning("Listing analysis scoring failed: %s", describe_error(e))
         raise ValueError(f"Failed to compute match score: {e}") from e
 
     narrative_prefs = narrative_source or prefs.qualitative_preferences or ""
@@ -156,7 +157,7 @@ def analyze_listing_against_preferences(
         try:
             raw = json.loads(content)
         except json.JSONDecodeError as e:
-            logger.warning("Listing analysis invalid JSON: %r (%s)", content, e)
+            logger.warning("Listing analysis invalid JSON: %s", describe_error(e))
             raw = {}
         if not isinstance(raw, dict):
             raw = {}
@@ -170,7 +171,7 @@ def analyze_listing_against_preferences(
         key_gaps = [str(x).strip() for x in gaps_raw if str(x).strip()][:_MAX_GAPS]
         ai_listing_summary = normalize_ai_listing_summary(raw.get("ai_listing_summary"))
     except Exception as e:
-        logger.warning("Listing analysis LLM call failed: %s", e, exc_info=True)
+        logger.warning("Listing analysis LLM call failed: %s", describe_error(e))
 
     return {
         "match_score_pct": match_score_pct,
