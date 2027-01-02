@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { type ChatMessage, type SearchView, useSearchClient } from "@/api/client";
+import type { Route } from "@/api/types";
 import { AssistantPanel } from "@/assistant/assistant-panel";
 import { Button } from "@/components/ui/button";
 import { DetailsPanel } from "@/details/details-panel";
@@ -148,10 +149,11 @@ function OpenSearch({ search, current, view, pinLabel }: { search: SearchView; c
       stacked={state.view === "map" && homes.length > 0}
     />
   );
+  const [route, setRoute] = useState<Route | null>(null);
   const results = homes && {
     homes: sorted,
     listingType: type,
-    map: { label: state.pinLabel, onLabel: setPinLabel, hotId: state.hotId, onSelect: select },
+    map: { label: state.pinLabel, onLabel: setPinLabel, hotId: state.hotId, onSelect: select, route },
     bar,
     selectedId: state.selectedId,
     onHover: hover,
@@ -220,7 +222,9 @@ function OpenSearch({ search, current, view, pinLabel }: { search: SearchView; c
         {chatShown && (
           <AssistantPanel view={search} run={run} text={text} onText={setText} onSend={(message) => void say(message)} onClose={closeAssistant} />
         )}
-        {openId !== null && <DetailsPanel home={homes?.find((home) => home.id === openId)} onClose={details.close} />}
+        {openId !== null && (
+          <DetailsPanel home={homes?.find((home) => home.id === openId)} searchId={id} version={search.version} onRoute={setRoute} onClose={details.close} />
+        )}
       </div>
       <div inert={covered} className="sticky bottom-0 z-30 flex gap-2 border-t bg-white px-4 py-2 laptop:hidden">
         <ViewSwitch view={state.view} onView={setView} className="flex-1" />

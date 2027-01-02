@@ -192,6 +192,7 @@ async function ending(runId: string, signal?: AbortSignal): Promise<Failure | nu
 }
 
 const asFailure = (error: unknown): never => {
+  if (error instanceof ServiceError && error.noAccess) throw error; // for the gate
   throw new RequestFailed(toFailure(error));
 };
 

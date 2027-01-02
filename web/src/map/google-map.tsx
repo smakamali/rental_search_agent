@@ -4,6 +4,7 @@ import { APIProvider, Map as GoogleBaseMap, useMap } from "@vis.gl/react-google-
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MAP_MARGIN } from "@/lib/pins";
+import { decode } from "@/lib/polyline";
 import type { Covered, MapProps } from "./home-map";
 import { type Point, PinLayer } from "./pin-layer";
 
@@ -32,7 +33,7 @@ declare global {
   }
 }
 
-export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { covered: Covered; apiKey: string; onFail: () => void }) {
+export function GoogleMap({ apiKey, onFail, route, ...props }: MapProps & { covered: Covered; apiKey: string; onFail: () => void }) {
   useEffect(() => {
     window.gm_authFailure = onFail; // left in place, as the answer can come after the map has gone
   }, [onFail]);
@@ -50,9 +51,36 @@ export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { covered: Co
         gestureHandling="greedy"
       >
         <Pins {...props} />
+        <RouteLine route={route} />
       </GoogleBaseMap>
     </APIProvider>
   );
+}
+
+const BLUE = "#1f55d6";
+
+/** Solid where something takes you, dotted where you walk. */
+function RouteLine({ route }: { route: MapProps["route"] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || !route) return;
+    const dot = { path: 0 /* a circle */, scale: 2.5, fillColor: BLUE, fillOpacity: 1, strokeOpacity: 0 };
+    const lines = route.parts.flatMap(({ mode, path }) =>
+      path.map(
+        (line) =>
+          new google.maps.Polyline({
+            map,
+            path: decode(line),
+            clickable: false,
+            strokeColor: BLUE,
+            strokeWeight: 5,
+            ...(mode === "walk" ? { strokeOpacity: 0, icons: [{ icon: dot, offset: "0", repeat: "10px" }] } : { strokeOpacity: 0.85 }),
+          }),
+      ),
+    );
+    return () => lines.forEach((line) => line.setMap(null));
+  }, [map, route]);
+  return null;
 }
 
 interface Place {

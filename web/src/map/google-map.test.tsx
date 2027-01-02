@@ -52,12 +52,24 @@ class LatLngBounds {
   isEmpty = () => !this.points.length;
 }
 
+class Polyline {
+  static all: Polyline[] = [];
+  map: unknown;
+  constructor(public options: { map: unknown; path: unknown[] }) {
+    this.map = options.map;
+    Polyline.all.push(this);
+  }
+  setMap(map: unknown) {
+    this.map = map;
+  }
+}
+
 const { GoogleMap } = await import("./google-map");
 const homes = (rentJson as unknown as Home[]).slice(0, 4);
 const props = { apiKey: "test", label: "rank", selectedId: null, hotId: null, onSelect: () => {}, onFail: () => {}, covered: { left: 0, top: 0 } } as const;
 
 beforeEach(() => {
-  vi.stubGlobal("google", { maps: { OverlayView, LatLng, LatLngBounds } });
+  vi.stubGlobal("google", { maps: { OverlayView, LatLng, LatLngBounds, Polyline } });
   fake.div.value = document.body.appendChild(document.createElement("div"));
   fake.map.fitBounds.mockClear();
   fake.overlays.length = 0;
@@ -118,4 +130,15 @@ test("leaving takes the pins away", () => {
   const { unmount } = render(<GoogleMap {...props} homes={homes} />);
   unmount();
   expect(fake.div.value!.childElementCount).toBe(0);
+});
+
+test("a route is drawn, and taken away with the home it belongs to", () => {
+  Polyline.all.length = 0;
+  const part = (mode: "walk" | "transit" | "wait", path: string[]) => ({ mode, path, minutes: 1, line: null, from_stop: null, to_stop: null });
+  const route = { minutes: 3, parts: [part("walk", ["_p~iF~ps|U_ulLnnqC"]), part("wait", []), part("transit", ["_p~iF~ps|U_ulLnnqC"])] };
+  const { rerender } = render(<GoogleMap {...props} homes={homes} route={route} />);
+  expect(Polyline.all.map((line) => line.map)).toEqual([fake.map, fake.map]);
+  expect(Polyline.all[0].options.path).toHaveLength(2);
+  rerender(<GoogleMap {...props} homes={homes} route={null} />);
+  expect(Polyline.all.map((line) => line.map)).toEqual([null, null]);
 });
