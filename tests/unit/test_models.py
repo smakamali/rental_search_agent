@@ -286,3 +286,16 @@ class TestResponseModels:
         r = SimulateViewingRequestResponse(summary="Done", contact_url="mailto:x")
         assert "Done" in r.summary
         assert r.contact_url == "mailto:x"
+
+
+def test_location_text_with_semicolons_is_a_city_list():
+    def location(text):
+        return RentalSearchFilters(min_bedrooms=1, location=text).location
+
+    assert location("Burnaby, BC; ; Vancouver, BC; burnaby, bc") == ["Burnaby, BC", "Vancouver, BC"]
+    assert location("Vancouver, BC;") == "Vancouver, BC"
+    # The length limit is for each city, not for the whole list.
+    assert len(location("; ".join(f"City number {i}, BC" for i in range(20)))) == 20
+    for bad in (" ; ", "; ".join(f"City {i}, BC" for i in range(26)), "x" * 201 + "; Vancouver"):
+        with pytest.raises(ValueError):
+            location(bad)

@@ -7,7 +7,7 @@ import logging
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence
 
-from rental_search_agent.logging_config import log_stage
+from rental_search_agent.logging_config import describe_error, log_stage
 from rental_search_agent.preferred_directions import score_direction
 from rental_search_agent.preference_criteria import (
     CriterionResult,
@@ -149,8 +149,7 @@ def _compute_semantic_scores(
             "Semantic component embedding failed (omitting semantic): n_listings=%d n_texts=%d error=%s",
             len(listings),
             n_texts,
-            e,
-            exc_info=True,
+            describe_error(e),
         )
         return [None] * len(listings)
     out: List[Optional[float]] = []

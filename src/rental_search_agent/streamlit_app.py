@@ -1,18 +1,16 @@
 """Streamlit chat UI for the rental search agent. Uses run_agent_step_events from client."""
 
-import json
 import logging
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import streamlit as st
 
-from rental_search_agent.adapter import SearchBackendError, search
-from rental_search_agent.agent import current_date_context, flow_instructions
 from rental_search_agent.api_config import has_api_credentials
 from rental_search_agent.client import (
-    _get_active_search_criteria_from_messages,
-    _get_master_listings_from_messages,
-    _get_parsed_proximity_rules_from_messages,
     _load_env_file,
     _make_llm_client,
     get_last_rental_search_filters,
@@ -28,27 +26,13 @@ from rental_search_agent.display_format import (
     proximity_chips_from_text,
     safe_http_url as _safe_http_url,
 )
-from rental_search_agent.filtering import filter_listings as do_filter_listings
-from rental_search_agent.listing_analysis import analyze_listing_against_preferences
-from rental_search_agent.logging_config import clear_run_id, log_stage, new_run_id, set_run_id
-from rental_search_agent.models import RentalSearchFilters
-from rental_search_agent.preference_apply import (
-    apply_search_preferences,
-    make_apply_tool_messages,
-    make_rental_search_tool_messages,
-    prepare_sidebar_search,
-    structural_prefs_for_rerank,
-    with_display_rank,
-)
 from rental_search_agent.search_progress import (
     PHASE_END,
-    PHASE_SKIP,
     PHASE_START,
+    PROGRESS_CSS,
     STAGE_PREPARE,
     STAGE_SEARCH,
-    invoke_progress,
 )
-from rental_search_agent.search_progress import PROGRESS_CSS
 from rental_search_agent.streamlit_progress import (
     SearchProgressPanel,
     bind_search_progress_panel,
@@ -59,16 +43,12 @@ from rental_search_agent.streamlit_progress import (
 from rental_search_agent.preferred_directions import (
     CANONICAL_DIRECTIONS,
     DIRECTION_LABELS,
-    format_facing_suffix,
     parse_preferred_directions,
     serialize_preferred_directions,
 )
 from rental_search_agent.preference_resolution import (
     PREF_KEYS,
-    is_placeholder_qualitative,
-    merge_chat_over_stored,
     preferences_block as _shared_preferences_block,
-    stored_prefs_to_effective,
 )
 from rental_search_agent.preference_store import (
     LOCAL_USER_ID,
@@ -86,7 +66,6 @@ from rental_search_agent.session_runtime import (
     save_active_preferences,
     set_runtime,
 )
-from rental_search_agent.proximity_parser import parse_proximity_preferences
 from rental_search_agent.streamlit_analysis import render_listing_analysis
 from rental_search_agent.streamlit_landing import (
     center_panel_kind,
@@ -106,13 +85,31 @@ from rental_search_agent.streamlit_results import (
     _format_match_score,
     _listings_to_table_rows,
     consume_analyze_query_param,
-    listing_match_score,
     normalize_map_label_mode,
     normalize_results_view,
     render_search_results,
 )
+from rental_search_agent.streamlit_running_search import RunningSearch, ends_fetch
+from rental_search_agent.workflows.agent_results import (
+    answer_question,
+    append_user_message,
+    apply_agent_result,
+    build_system_content,
+)
+from rental_search_agent.workflows.analysis import prepare_analysis, run_analysis
+from rental_search_agent.workflows.display import listings_for_display
+from rental_search_agent.workflows.preference_search import (
+    plan_preference_search,
+    run_preference_search,
+)
+from rental_search_agent.workflows.state import SearchState
 
 logger = logging.getLogger(__name__)
+
+INTERRUPTED_SEARCH_WARNING = (
+    "That search was interrupted, so these homes may not be ranked yet. "
+    "Press Search to rank them."
+)
 
 
 def _preferences_block(prefs: dict) -> str:
@@ -141,6 +138,111 @@ def _ensure_prefs_dict() -> dict:
         prefs = {k: "" for k in PREF_KEYS}
         st.session_state["user_preferences"] = prefs
     return prefs
+
+
+def _read_search_state() -> SearchState:
+    """The current search as a plain value. Tolerates a session that is only partly set up."""
+    session = st.session_state
+    return SearchState(
+        messages=session.get("messages") or [],
+        display_list=session.get("display_list") or [],
+        master_list=session.get("master_list") or [],
+        search_master=session.get("search_master") or [],
+        display_source=session.get("display_source"),
+        last_sort_by=session.get("last_sort_by"),
+        warnings=session.get("apply_warnings") or [],
+        pending_ask=session.get("pending_ask"),
+        searches_used=int(session.get("anon_searches_used") or 0),
+        fetched_prefs=session.get("fetched_prefs"),
+    )
+
+
+def _write_search_state(state: SearchState) -> None:
+    """Store a workflow's result in the session keys the rest of this file reads."""
+    st.session_state["messages"] = state.messages
+    st.session_state["display_list"] = state.display_list
+    st.session_state["master_list"] = state.master_list
+    st.session_state["search_master"] = state.search_master
+    st.session_state["display_source"] = state.display_source
+    st.session_state["last_sort_by"] = state.last_sort_by
+    st.session_state["apply_warnings"] = state.warnings
+    st.session_state["pending_ask"] = state.pending_ask
+    st.session_state["anon_searches_used"] = state.searches_used
+    st.session_state["fetched_prefs"] = state.fetched_prefs
+
+
+@contextmanager
+def _running_search() -> Iterator[RunningSearch]:
+    """Hold a search's results where a click that stops this script cannot lose them."""
+    running = RunningSearch(st.session_state.get("apply_warnings") or [])
+    st.session_state["_running_search"] = running
+    with ends_fetch(running):
+        yield running
+
+
+@contextmanager
+def _fetching(running: RunningSearch) -> Iterator[None]:
+    """Later runs wait while this block runs. Skipped if one has already taken over."""
+    if not running.begin_fetch():
+        st.stop()
+    with ends_fetch(running):
+        yield
+
+
+def _store_finished(running: RunningSearch, state: SearchState) -> None:
+    running.finish(state)  # first: storing it in the session can itself be interrupted
+    _write_search_state(state)
+    st.session_state["_running_search"] = None
+
+
+def _recover_interrupted_search() -> bool:
+    """Store what an earlier run found before a click stopped it.
+
+    Returns False if that run is still fetching homes. This run can then draw the page and
+    note what was clicked, but must not start or change a search: its results are on their way.
+    """
+    running = st.session_state.get("_running_search")
+    if running is None:
+        return True
+    if not running.take_over():
+        return False
+    state = running.state
+    if state is not None:
+        current = _read_search_state()
+        warnings = list(state.warnings)
+        unranked = state.display_source == "search"
+        if not running.complete and unranked and state.search_master != current.search_master:
+            warnings = [INTERRUPTED_SEARCH_WARNING]
+        # Something clicked since may have left a warning of its own.
+        warnings += [w for w in current.warnings if w not in (*running.warnings, *warnings)]
+        _write_search_state(replace(state, warnings=warnings))
+        st.session_state["messages"][0] = {"role": "system", "content": _build_system_content()}
+    st.session_state["_running_search"] = None
+    return True
+
+
+def _wait_for_running_fetch() -> None:
+    """Wait for homes an earlier run is fetching, then rerun to show them.
+
+    Call this last, with the page drawn and any click already noted in the session, so that
+    another click, which ends this wait and starts a new one, loses nothing.
+    """
+    running = st.session_state["_running_search"]
+    while not running.wait_for_fetch(0.25):
+        st.session_state.get("_running_search")  # lets a click stop this script
+    st.rerun()
+
+
+def _take_pending_answer() -> None:
+    """Record an answer that was given to the assistant's question."""
+    given = st.session_state.get("_pending_answer")
+    if given is None:
+        return
+    pending = st.session_state.get("pending_ask")
+    if pending is not None and pending.get("tool_call_id") == given["tool_call_id"]:
+        st.session_state["_pending_agent_step"] = True
+        _write_search_state(answer_question(_read_search_state(), given["answer"]))
+    st.session_state["_pending_answer"] = None
 
 
 def _bind_runtime() -> Principal:
@@ -178,6 +280,7 @@ def _reset_session_for_identity_change() -> None:
     st.session_state["display_list"] = []
     st.session_state["master_list"] = []
     st.session_state["search_master"] = []
+    st.session_state["fetched_prefs"] = None
     st.session_state["display_source"] = None
     st.session_state["last_sort_by"] = None
     st.session_state["apply_warnings"] = []
@@ -195,6 +298,10 @@ def _reset_session_for_identity_change() -> None:
     st.session_state["pending_chat_prompt"] = None
     st.session_state["_pending_pref_search"] = None
     st.session_state["_pending_agent_step"] = False
+    # A search still running belongs to whoever left.
+    st.session_state["_running_search"] = None
+    st.session_state["_pending_answer"] = None
+    st.session_state["_prefs_in_form"] = None  # refill every box from the cleared preferences
 
 
 def _handle_auth_transition(principal: Principal) -> None:
@@ -202,11 +309,10 @@ def _handle_auth_transition(principal: Principal) -> None:
     prev = st.session_state.get("_auth_user_id")
     if principal.is_authenticated:
         if prev != principal.user_id:
-            # Switching accounts: do not carry previous user's prefs into merge.
+            # Switching accounts: nothing of the previous user's may carry over.
             if prev and prev not in ("local", None) and prev != principal.user_id:
+                _reset_session_for_identity_change()
                 guest_prefs = {k: "" for k in PREF_KEYS}
-                st.session_state["pending_chat_prompt"] = None
-                st.session_state["pending_ask"] = None
             else:
                 guest_prefs = dict(_ensure_prefs_dict())
             merged = merge_guest_prefs_on_login(principal, guest_prefs)
@@ -920,8 +1026,7 @@ def _proximity_display_chips(proximity_text: str) -> list[str]:
 
 def _build_system_content() -> str:
     """System message content: current date + flow instructions + current preferences block."""
-    prefs = st.session_state.get("user_preferences") or {k: "" for k in PREF_KEYS}
-    return current_date_context() + flow_instructions() + "\n\n" + _preferences_block(prefs)
+    return build_system_content(st.session_state.get("user_preferences") or {})
 
 
 def _sync_preferences_from_file() -> dict:
@@ -1019,64 +1124,6 @@ def _init_session_state() -> None:
         st.session_state["_pending_pref_search"] = None
     if "_pending_agent_step" not in st.session_state:
         st.session_state["_pending_agent_step"] = False
-
-
-def _apply_proximity_filter_safeguard(listings: list[dict], proximity_text: str) -> list[dict]:
-    """When display is from enrich and user has proximity prefs, filter to in-range only. Returns filtered list or original on error."""
-    if not proximity_text or not listings:
-        return listings
-    cache = st.session_state.get("proximity_parsed_rules")
-    if cache is not None and cache[0] == proximity_text and cache[1]:
-        rules = cache[1]
-    else:
-        try:
-            rules = parse_proximity_preferences(proximity_text)
-            st.session_state["proximity_parsed_rules"] = (proximity_text, rules)
-        except Exception:
-            st.warning("Could not parse proximity preferences; showing results unfiltered.")
-            logger.warning("Proximity preference parse failed", exc_info=True)
-            return listings
-    if not rules:
-        return listings
-    # Preserve each listing's authoritative 'rank' (assigned by the LLM tool layer in
-    # client.py) across this filter round-trip: filter_listings validates listings through
-    # the Listing model, which silently drops unrecognized fields like 'rank'. Re-attach by
-    # id afterward so the UI keeps labeling listings with the same rank the LLM uses for
-    # "listing N" references, even after this safeguard narrows/reorders the set.
-    rank_by_id = {
-        lst.get("id"): lst.get("rank")
-        for lst in listings
-        if isinstance(lst, dict) and lst.get("id") is not None
-    }
-    try:
-        resp = do_filter_listings(listings, {}, proximity_rules=rules)
-        result = [lst.model_dump() if hasattr(lst, "model_dump") else lst for lst in resp.listings]
-        for lst in result:
-            if isinstance(lst, dict) and lst.get("id") in rank_by_id:
-                lst["rank"] = rank_by_id[lst["id"]]
-        return result
-    except Exception:
-        logger.warning("Proximity filter safeguard failed; showing unfiltered", exc_info=True)
-        return listings
-
-
-def _apply_default_match_score_sort(listings: list[dict]) -> list[dict]:
-    """Display-only: sort by match_score (fallback semantic_score) desc when available.
-
-    Pure Python list sort (no filter_listings round-trip), so each listing's 'rank'
-    field is unchanged — displayed order changes, but 'rank' still identifies
-    listings for "listing N" references.
-    """
-    if not any(listing_match_score(item) is not None for item in listings):
-        return listings
-
-    def _key(item: dict) -> tuple:
-        score = listing_match_score(item)
-        if score is None:
-            return (1, -1.0)
-        return (0, -score)
-
-    return sorted(listings, key=_key)
 
 
 def _inject_chat_blob_css() -> None:
@@ -1223,36 +1270,39 @@ def _inject_offscreen_chrome() -> None:
         _inject_sidebar_restore_control()
 
 
-def _apply_listing_state(listing_state: dict | None) -> None:
-    """Copy listing_state from an agent step into session_state."""
-    if listing_state is None:
-        return
-    if listing_state.get("display_source") is not None:
-        st.session_state["display_list"] = listing_state.get("display_list", [])
-        st.session_state["display_source"] = listing_state.get("display_source")
-        st.session_state["last_sort_by"] = listing_state.get("last_sort_by")
-    if "master_list" in listing_state:
-        st.session_state["master_list"] = listing_state.get("master_list") or []
-    if "search_master" in listing_state:
-        st.session_state["search_master"] = listing_state.get("search_master") or []
-    elif not st.session_state.get("search_master"):
-        st.session_state["search_master"] = _get_master_listings_from_messages(
-            st.session_state.get("messages") or []
-        )
-    # Chat fill-in writes preferences.json; keep session + system prompt in sync.
-    _sync_preferences_from_file()
+def _finish_agent_step(
+    running: RunningSearch, payload: dict | None, listing_state: dict | None
+) -> None:
+    """Store a finished assistant turn: new results, and any question it asked."""
+    _store_finished(
+        running,
+        apply_agent_result(
+            _read_search_state(),
+            messages=st.session_state["messages"],
+            listing_state=listing_state,
+            ask_user_payload=payload,
+            saved_prefs=load_active_preferences(),
+        ),
+    )
+    if listing_state is not None:
+        # Chat fill-in writes preferences.json; keep session + system prompt in sync.
+        _sync_preferences_from_file()
 
 
 def _run_user_prompt(client, model, prompt: str) -> None:
     """Append a user message, run one agent step, and rerun."""
     _bind_runtime()
-    st.session_state["messages"].append({"role": "user", "content": prompt})
+    _write_search_state(append_user_message(_read_search_state(), prompt))
+    _run_assistant_turn(client, model)
+
+
+def _run_assistant_turn(client, model) -> None:
+    """Let the assistant respond to the conversation as it stands, store the result, and rerun."""
     try:
-        payload, listing_state = _run_agent_step_with_ui(client, model)
-        _sync_searches_from_runtime()
-        _apply_listing_state(listing_state)
-        if payload is not None:
-            st.session_state["pending_ask"] = payload
+        with _running_search() as running:
+            payload, listing_state = _run_agent_step_with_ui(client, model, running)
+            _sync_searches_from_runtime()
+            _finish_agent_step(running, payload, listing_state)
     finally:
         panel = get_bound_search_progress_panel()
         if panel is not None:
@@ -1277,13 +1327,29 @@ def _render_chat_history() -> None:
                     st.markdown(content)
 
 
-def _run_agent_step_with_ui(client, model) -> tuple[dict | None, dict | None]:
+def _run_agent_step_with_ui(
+    client, model, running: RunningSearch
+) -> tuple[dict | None, dict | None]:
     """Run one agent step against st.session_state['messages'] with live UI feedback: an
     expandable checklist of tool calls as they run (e.g. "Searching for listings...") and the
     assistant's final text streamed in as it arrives. Updates st.session_state['messages'] in
     place. Returns (ask_user_payload, listing_state) — same info run_agent_step returns besides
-    messages, which is already applied to session state."""
+    messages, which is already applied to session state. Whatever the step has found so far is
+    kept in ``running``, in case a click stops this script."""
     _bind_runtime()
+    before = _read_search_state()
+
+    def _keep(messages: list[dict], listing_state: dict | None) -> None:
+        state = apply_agent_result(
+            running.state or before,  # build on what earlier searches in this turn found
+            messages=messages,
+            listing_state=listing_state,
+            ask_user_payload=None,
+            saved_prefs=load_active_preferences(),
+        )
+        running.save(replace(state, searches_used=get_searches_used()))
+        running.end_fetch()
+
     step_placeholders: dict[int, "st.delta_generator.DeltaGenerator"] = {}
     final_event: dict | None = None
     with st.chat_message("assistant"):
@@ -1297,6 +1363,7 @@ def _run_agent_step_with_ui(client, model) -> tuple[dict | None, dict | None]:
                 st.session_state["messages"],
                 stream=True,
                 progress=bound_progress_callback(),
+                checkpoint=_keep,
             ):
                 etype = event["type"]
                 if etype in ("round_start", "text_reset"):
@@ -1315,6 +1382,10 @@ def _run_agent_step_with_ui(client, model) -> tuple[dict | None, dict | None]:
                     ph.markdown(f"- \u23f3 {event['label']}")
                     step_placeholders[event["seq"]] = ph
                     status_box.update(label=event["label"])
+                    # The search starts as soon as this loop asks for the next event, and
+                    # ends with a call to _keep.
+                    if event["name"] == "rental_search" and not running.begin_fetch():
+                        st.stop()
                 elif etype == "tool_end":
                     ph = step_placeholders.get(event["seq"])
                     if ph is not None:
@@ -1341,27 +1412,14 @@ def _run_agent_step_with_ui(client, model) -> tuple[dict | None, dict | None]:
     return final_event.get("ask_user_payload"), final_event.get("listing_state")
 
 
-def _build_answer_json(pending: dict, answer_value: str | list[str]) -> str:
-    """Build JSON string for tool result: { answer } or { selected }."""
-    if pending.get("allow_multiple"):
-        selected = answer_value if isinstance(answer_value, list) else [answer_value] if answer_value else []
-        return json.dumps({"selected": selected})
-    return json.dumps({"answer": answer_value if isinstance(answer_value, str) else str(answer_value or "")})
-
-
-def _search_master_listings() -> list[dict]:
-    """Original rental_search corpus: session cache, else recover from chat history."""
-    cached = st.session_state.get("search_master") or []
-    if cached:
-        return cached
-    return _get_master_listings_from_messages(st.session_state.get("messages") or [])
-
-
 def _commit_preferences(new_prefs: dict) -> None:
     """Persist sidebar prefs (durable for auth/dev; session-only for guests) and refresh system prompt."""
     principal = _bind_runtime()
     normalized = normalize_preferences(new_prefs)
     st.session_state["user_preferences"] = normalized
+    # Point this run at the new preferences first. Saving changes the ones it points at, and a
+    # chat search that is still fetching reads the old ones to record what it fetched with.
+    _bind_runtime()
     save_active_preferences(normalized)
     if principal.is_guest:
         st.session_state.setdefault("apply_warnings", [])
@@ -1380,34 +1438,12 @@ def _commit_preferences(new_prefs: dict) -> None:
         st.session_state["messages"] = messages
 
 
-def _apply_pipeline_to_session(result, *, search_master: list[dict] | None = None) -> None:
-    """Write pipeline output into session listing state and message history."""
-    if search_master is not None:
-        st.session_state["search_master"] = search_master
-    st.session_state["display_list"] = result.listings
-    st.session_state["master_list"] = result.listings
-    st.session_state["display_source"] = result.display_source
-    st.session_state["last_sort_by"] = result.last_sort_by
-    st.session_state["apply_warnings"] = list(result.warnings or [])
-    if result.applied:
-        st.session_state["messages"] = list(st.session_state.get("messages") or []) + make_apply_tool_messages(
-            result
-        )
-
-
 def _execute_preference_search(new_prefs: dict, previous_prefs: dict) -> None:
     """Shared Search entry for the sidebar button and the landing hero action.
 
     Queues work so the main-column progress panel exists before the pipeline runs.
     """
-    request = prepare_sidebar_search(
-        new_prefs,
-        previous_prefs,
-        has_master=bool(_search_master_listings()),
-        last_filters=get_last_rental_search_filters(
-            st.session_state.get("messages") or []
-        ),
-    )
+    request = plan_preference_search(_read_search_state(), new_prefs, previous_prefs)
     if request.kind == "error":
         st.session_state["apply_warnings"] = request.warnings
         return
@@ -1442,132 +1478,97 @@ def _run_sidebar_search(
 ) -> None:
     """Save already done. Scrape when needed, otherwise re-rank the current master list."""
     principal = _bind_runtime()
-    invoke_progress(progress, STAGE_PREPARE, PHASE_START)
+    state = _read_search_state()
     policy = CapabilityPolicy(
         principal=principal,
-        searches_used=int(st.session_state.get("anon_searches_used") or 0),
-        has_results=bool(st.session_state.get("display_list") or st.session_state.get("search_master")),
+        searches_used=state.searches_used,
+        has_results=state.has_results(),
     )
-    search_master = _search_master_listings()
-    messages = st.session_state.get("messages") or []
-    request = prepare_sidebar_search(
-        new_prefs,
-        previous_prefs,
-        has_master=bool(search_master),
-        last_filters=get_last_rental_search_filters(messages),
-    )
-    if request.kind == "error":
-        st.session_state["apply_warnings"] = request.warnings
-        logger.warning("Sidebar search rejected: %s", request.warnings)
-        invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-        return
-    if request.kind == "scrape" and not policy.can_scrape():
-        st.session_state["apply_warnings"] = [policy.scrape_denied_message()]
-        invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-        return
-    set_run_id(new_run_id())
-    try:
-        if request.kind == "scrape":
-            logger.info("Sidebar search start kind=scrape")
-            try:
-                filters = RentalSearchFilters.model_validate(request.filters)
-            except Exception as e:
-                logger.warning("Sidebar search invalid filters: %s", e, exc_info=True)
-                st.session_state["apply_warnings"] = [f"Could not build search filters: {e}"]
-                invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-                return
-            if len(filters.location_list()) > 1 and not policy.can_multi_city():
-                st.session_state["apply_warnings"] = [policy.multi_city_denied_message()]
-                invoke_progress(progress, STAGE_PREPARE, PHASE_END, False)
-                return
-            invoke_progress(progress, STAGE_PREPARE, PHASE_END)
-            invoke_progress(progress, STAGE_SEARCH, PHASE_START)
-            # Charge guest credit on scrape attempt (mirrors rental_search tool).
-            used = policy.record_scrape()
-            st.session_state["anon_searches_used"] = used
-            set_runtime(
-                principal,
-                searches_used=used,
-                has_results=bool(st.session_state.get("display_list") or st.session_state.get("search_master")),
-                prefs_holder=_ensure_prefs_dict(),
-            )
-            try:
-                with log_stage(logger, "sidebar_scrape"):
-                    resp = search(filters)
-            except SearchBackendError as e:
-                logger.warning("Sidebar search backend failure: %s", e)
-                st.session_state["apply_warnings"] = [str(e)]
-                invoke_progress(progress, STAGE_SEARCH, PHASE_END, False)
-                return
-            except Exception as e:
-                logger.warning("Sidebar search failed: %s", e, exc_info=True)
-                st.session_state["apply_warnings"] = [f"Search failed: {e}"]
-                invoke_progress(progress, STAGE_SEARCH, PHASE_END, False)
-                return
-            set_runtime(
-                principal,
-                searches_used=used,
-                has_results=True,
-                prefs_holder=_ensure_prefs_dict(),
-            )
-            data = resp.model_dump()
-            listings = with_display_rank(data.get("listings") or [])
-            data["listings"] = listings
-            st.session_state["messages"] = list(messages) + make_rental_search_tool_messages(
-                request.filters or {}, data
-            )
-            effective = stored_prefs_to_effective(new_prefs)
-            result = apply_search_preferences(
-                listings, effective, progress=progress, search_stage="close"
-            )
-            if result.warnings or result.skipped:
-                logger.warning(
-                    "Sidebar scrape apply soft failures warnings=%s skipped=%s",
-                    result.warnings,
-                    result.skipped,
-                )
-            _apply_pipeline_to_session(result, search_master=listings)
-            logger.info(
-                "Sidebar search end kind=scrape total_count=%s display=%s",
-                data.get("total_count"),
-                len(result.listings or []),
-            )
-            return
-
-        logger.info("Sidebar search start kind=rerank master=%d", len(search_master))
-        invoke_progress(progress, STAGE_PREPARE, PHASE_END)
-        invoke_progress(progress, STAGE_SEARCH, PHASE_SKIP)
-        search_criteria = _get_active_search_criteria_from_messages(messages)
-        structural_prefs = structural_prefs_for_rerank(new_prefs, search_criteria)
-        score_prefs = stored_prefs_to_effective(new_prefs)
-        with log_stage(logger, "sidebar_rerank", master=len(search_master)):
-            result = apply_search_preferences(
-                search_master,
-                score_prefs,
-                structural_prefs=structural_prefs,
-                progress=progress,
-                search_stage="omit",
-            )
-        if result.warnings or result.skipped:
-            logger.warning(
-                "Sidebar rerank soft failures warnings=%s skipped=%s",
-                result.warnings,
-                result.skipped,
-            )
-        _apply_pipeline_to_session(result)
-        logger.info(
-            "Sidebar search end kind=rerank display=%s applied=%s",
-            len(result.listings or []),
-            result.applied,
+    with _running_search() as running:
+        outcome = run_preference_search(
+            state,
+            new_prefs,
+            previous_prefs,
+            policy=policy,
+            progress=progress,
+            checkpoint=running.save,
+            fetching=lambda: _fetching(running),
         )
-    finally:
-        clear_run_id()
+        _store_finished(running, outcome.state)
+
+
+# Each form box: its preference, and how the saved text is shown in it.
+_FORM_BOXES: dict[str, tuple[str, Callable[[str], Any]]] = {
+    "pref_location": ("location", str),
+    "pref_listing_mode": ("listing_type", lambda v: "Buy" if v == "for_sale" else "Rent"),
+    "pref_budget_max": ("budget_max", format_budget_input),
+    "pref_min_bedrooms": ("min_bedrooms", str),
+    "pref_max_bedrooms": ("max_bedrooms", str),
+    "pref_min_bathrooms": ("min_bathrooms", str),
+    "pref_require_den": ("require_den", lambda v: v.lower() in ("1", "true", "yes", "y", "on")),
+    "pref_min_sqft": ("min_sqft", str),
+    "pref_proximity": ("proximity_preferences", str),
+    "pref_preferred_directions": ("preferred_directions", parse_preferred_directions),
+    "pref_qualitative": ("qualitative_preferences", str),
+}
+
+
+_CHOICE_BOXES = ("pref_listing_mode", "pref_require_den", "pref_preferred_directions")
+
+
+def _saved_text(prefs: dict, key: str) -> str:
+    return str(prefs.get(key) or "").strip()
+
+
+def _box_is_behind(box: str, prefs: dict) -> bool:
+    """True if the box's preference was saved outside the form, for example by the assistant,
+    and the user has not edited the box since it was last filled."""
+    last_saved, last_value = st.session_state["_prefs_in_form"][box]
+    return (
+        _saved_text(prefs, _FORM_BOXES[box][0]) != last_saved
+        and st.session_state[box] == last_value
+    )
+
+
+def _sync_preferences_form(prefs: dict) -> None:
+    """Fill the boxes from the saved preferences. Must run before they are drawn.
+
+    A text box may hold typing that the browser only sends when the form is submitted, and
+    filling the box would silently replace it. So a text box that is behind is filled only
+    right after a submit. Until then the saved value is its hint, and a submit uses it.
+    """
+    submitted = st.session_state.pop("_form_submitted", False)
+    in_form = st.session_state["_prefs_in_form"] = dict(st.session_state.get("_prefs_in_form") or {})
+    for box, (key, to_box) in _FORM_BOXES.items():
+        if (
+            box not in st.session_state
+            or box not in in_form
+            or (_box_is_behind(box, prefs) and (submitted or box in _CHOICE_BOXES))
+        ):
+            st.session_state[box] = to_box(_saved_text(prefs, key))
+            in_form[box] = (_saved_text(prefs, key), st.session_state[box])
+
+
+def _mark_form_submitted(prefs: dict) -> None:
+    """Remember what each box showed for the preferences just saved from the form."""
+    for box, (key, _) in _FORM_BOXES.items():
+        if not _box_is_behind(box, prefs):  # those are filled on the next run
+            st.session_state["_prefs_in_form"][box] = (_saved_text(prefs, key), st.session_state[box])
+    st.session_state["_form_submitted"] = True
+
+
+def _box_hint(box: str, prefs: dict, example: str) -> str:
+    if not _box_is_behind(box, prefs):
+        return example
+    key, to_box = _FORM_BOXES[box]
+    return f"{to_box(_saved_text(prefs, key))} (from chat)"
 
 
 def _render_preferences_sidebar() -> None:
     """Sidebar Search Preferences form. Contact/viewing fields stay persisted but hidden."""
     prefs = st.session_state.get("user_preferences") or {k: "" for k in PREF_KEYS}
     principal = current_principal()
+    _sync_preferences_form(prefs)
     pref_help = (
         "Preferences are defaults for search, filtering, and match scoring. "
         "Criteria stated in chat override these for the current search. "
@@ -1616,18 +1617,18 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Location & Type**")
                 location = st.text_input(
                     "Location",
-                    value=prefs.get("location", ""),
-                    placeholder="e.g. Vancouver, BC"
-                    + ("" if principal.is_guest else " or Metro Vancouver"),
+                    placeholder=_box_hint(
+                        "pref_location",
+                        prefs,
+                        "e.g. Vancouver, BC" + ("" if principal.is_guest else " or Metro Vancouver"),
+                    ),
                     key="pref_location",
                 )
                 if principal.is_guest:
                     st.caption("Tip: use a single city. Metro multi-city search unlocks after sign-in.")
-                saved_listing_type = str(prefs.get("listing_type") or "").strip()
                 listing_choice = st.segmented_control(
                     "Buy / Rent",
                     options=["Rent", "Buy"],
-                    default="Buy" if saved_listing_type == "for_sale" else "Rent",
                     key="pref_listing_mode",
                     label_visibility="collapsed",
                     width="stretch",
@@ -1637,41 +1638,34 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Property**")
                 budget = st.text_input(
                     "Budget max (CAD)",
-                    value=format_budget_input(prefs.get("budget_max", "")),
-                    placeholder="e.g. $1,000,000",
+                    placeholder=_box_hint("pref_budget_max", prefs, "e.g. $1,000,000"),
                     key="pref_budget_max",
                 )
                 col_beds = st.columns(2)
                 with col_beds[0]:
                     min_beds = st.text_input(
                         "Beds min",
-                        value=prefs.get("min_bedrooms", ""),
-                        placeholder="e.g. 2",
+                        placeholder=_box_hint("pref_min_bedrooms", prefs, "e.g. 2"),
                         key="pref_min_bedrooms",
                     )
                 with col_beds[1]:
                     max_beds = st.text_input(
                         "Beds max",
-                        value=prefs.get("max_bedrooms", ""),
-                        placeholder="optional",
+                        placeholder=_box_hint("pref_max_bedrooms", prefs, "optional"),
                         key="pref_max_bedrooms",
                     )
                 min_baths = st.text_input(
                     "Baths min",
-                    value=prefs.get("min_bathrooms", ""),
-                    placeholder="e.g. 1.5",
+                    placeholder=_box_hint("pref_min_bathrooms", prefs, "e.g. 1.5"),
                     key="pref_min_bathrooms",
                 )
                 require_den = st.checkbox(
                     "Require den",
-                    value=str(prefs.get("require_den") or "").strip().lower()
-                    in ("1", "true", "yes", "y", "on"),
                     key="pref_require_den",
                 )
                 min_sqft = st.text_input(
                     "Size min (sq ft)",
-                    value=prefs.get("min_sqft", ""),
-                    placeholder="e.g. 700",
+                    placeholder=_box_hint("pref_min_sqft", prefs, "e.g. 700"),
                     key="pref_min_sqft",
                 )
 
@@ -1679,8 +1673,7 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Proximity**")
                 proximity = st.text_area(
                     "Proximity preferences",
-                    value=prefs.get("proximity_preferences", ""),
-                    placeholder="e.g. 5 min to transit station\n30 min drive to 800 Burrard St",
+                    placeholder=_box_hint("pref_proximity", prefs, "e.g. 5 min to transit station\n30 min drive to 800 Burrard St"),
                     key="pref_proximity",
                     label_visibility="collapsed",
                 )
@@ -1691,11 +1684,9 @@ def _render_preferences_sidebar() -> None:
 
             with st.container(border=True):
                 st.markdown("**Preferred direction(s)**")
-                saved_dirs = parse_preferred_directions(prefs.get("preferred_directions"))
                 preferred_dirs = st.multiselect(
                     "Preferred direction(s)",
                     options=list(CANONICAL_DIRECTIONS),
-                    default=saved_dirs,
                     format_func=lambda code: DIRECTION_LABELS.get(code, code),
                     key="pref_preferred_directions",
                     label_visibility="collapsed",
@@ -1710,8 +1701,7 @@ def _render_preferences_sidebar() -> None:
                 st.markdown("**Amenities**")
                 qualitative = st.text_area(
                     "Amenities",
-                    value=prefs.get("qualitative_preferences", ""),
-                    placeholder="e.g. balcony, storage, parking, gym, pet-friendly",
+                    placeholder=_box_hint("pref_qualitative", prefs, "e.g. balcony, storage, parking, gym, pet-friendly"),
                     key="pref_qualitative",
                     label_visibility="collapsed",
                 )
@@ -1749,8 +1739,16 @@ def _render_preferences_sidebar() -> None:
                         "qualitative_preferences": (qualitative or "").strip(),
                     }
                 )
+                new_prefs.update(
+                    {
+                        key: _saved_text(prefs, key)
+                        for box, (key, _) in _FORM_BOXES.items()
+                        if _box_is_behind(box, prefs)
+                    }
+                )
                 previous = dict(prefs)
                 _commit_preferences(new_prefs)
+                _mark_form_submitted(st.session_state["user_preferences"])
                 if searched:
                     _execute_preference_search(new_prefs, previous)
                 else:
@@ -1789,30 +1787,26 @@ def _render_ask_form(pending: dict) -> None:
 
         submitted = st.form_submit_button("Submit")
         if submitted:
-            if allow_multiple and not isinstance(submit_val, list):
-                submit_val = [submit_val] if submit_val else []
-            answer_json = _build_answer_json(pending, submit_val)
-            messages = st.session_state["messages"]
-            messages.append({
-                "role": "tool",
-                "tool_call_id": pending["tool_call_id"],
-                "content": answer_json,
-            })
-            st.session_state["messages"] = messages
-            st.session_state["pending_ask"] = None
-
-            st.session_state["_pending_agent_step"] = True
+            st.session_state["_pending_answer"] = {
+                "tool_call_id": pending.get("tool_call_id"),
+                "answer": submit_val,
+            }
             st.rerun()
 
 
-def _render_chat_panel(client, model) -> None:
-    """Collapsed FAB or open bottom-right chat panel (history + ask_user + send form)."""
+def _render_chat_panel(client, model, *, busy: bool) -> None:
+    """Collapsed FAB or open bottom-right chat panel (history + ask_user + send form).
+
+    While ``busy``, what the user sends is kept for a later run.
+    """
     if not st.session_state.get("chat_open", True):
         with st.container(key="chat_launcher"):
             label = "Chat •" if st.session_state.get("pending_ask") else "Open chat"
             if st.button(label, key="chat_open_btn", type="primary"):
                 st.session_state["chat_open"] = True
                 st.rerun()
+        # A message sent just before collapsing the chat still gets its reply.
+        _run_pending_chat_work(client, model, st.empty(), busy=busy)
         return
 
     pending_prompt = st.session_state.get("pending_chat_prompt")
@@ -1840,7 +1834,9 @@ def _render_chat_panel(client, model) -> None:
             # Reserve the in-flight assistant slot so the send form is still
             # declared before a long search blocks this run.
             live_slot = st.empty()
-        if pending is not None:
+        if busy and (pending_prompt or st.session_state.get("_pending_answer")):
+            st.caption("This will be sent when the search finishes.")
+        elif pending is not None:
             _render_ask_form(pending)
         else:
             with st.form("chat_send_form", clear_on_submit=True):
@@ -1854,25 +1850,22 @@ def _render_chat_panel(client, model) -> None:
                     st.session_state["pending_chat_prompt"] = prompt.strip()
                     st.rerun()
 
-    prompt_to_run = st.session_state.pop("pending_chat_prompt", None)
-    if prompt_to_run:
-        with live_slot.container():
-            _run_user_prompt(client, model, prompt_to_run)
+    _run_pending_chat_work(client, model, live_slot, busy=busy)
+
+
+def _run_pending_chat_work(client, model, slot, *, busy: bool) -> None:
+    """Run the assistant on a new message or answer, showing its progress in ``slot``."""
+    if busy:
+        return
+    # A message cannot be added while a question waits, so it stays until that is answered.
+    if st.session_state.get("pending_chat_prompt") and not st.session_state.get("pending_ask"):
+        prompt = st.session_state.pop("pending_chat_prompt")
+        st.session_state["_pending_agent_step"] = False  # this turn covers an answer too
+        with slot.container():
+            _run_user_prompt(client, model, prompt)
     elif st.session_state.pop("_pending_agent_step", None):
-        with live_slot.container():
-            _bind_runtime()
-            try:
-                payload, listing_state = _run_agent_step_with_ui(client, model)
-                _sync_searches_from_runtime()
-                _apply_listing_state(listing_state)
-                if payload is not None:
-                    st.session_state["pending_ask"] = payload
-            finally:
-                panel = get_bound_search_progress_panel()
-                if panel is not None:
-                    panel.finish()
-                bind_search_progress_panel(None)
-            st.rerun()
+        with slot.container():
+            _run_assistant_turn(client, model)
 
 
 def main() -> None:
@@ -1896,6 +1889,9 @@ def main() -> None:
 def _main_body() -> None:
     principal = _bind_runtime()
     _handle_auth_transition(principal)
+    busy = not _recover_interrupted_search()
+    if not busy:
+        _take_pending_answer()
     principal = _bind_runtime()
     if principal.is_dev and not st.session_state.get("_dev_prefs_loaded"):
         st.session_state["user_preferences"] = _load_preferences_from_file()
@@ -1912,29 +1908,16 @@ def _main_body() -> None:
         st.stop()
 
     prefs = st.session_state.get("user_preferences") or {}
-    listings = st.session_state.get("display_list") or []
     proximity_text = (prefs.get("proximity_preferences") or "").strip()
-    display_source = st.session_state.get("display_source")
-    # Optional safeguard: when display is from enrich and proximity prefs set, apply filter locally.
-    # Note: this must NOT independently re-sort listings (e.g. "closest first") — the
-    # LLM is instructed (agent.py step 4p) to sort_by="proximity" itself as part of its
-    # post-enrich filter_listings call, so its canonical order (and each listing's
-    # 'rank', which the LLM uses for "listing N" references) is already nearest-first.
-    # A separate local sort here would visually reorder rows without renumbering rank,
-    # making the Rank column look unsorted even though it's still correctly identifying
-    # each listing.
-    if proximity_text and display_source == "enrich" and listings:
-        listings = _apply_proximity_filter_safeguard(listings, proximity_text)
-    # Default display sort: rank by match score (semantic_score) when available, so
-    # the best qualitative matches surface first in both the table and the map. This
-    # is display-only (see _apply_default_match_score_sort docstring re: 'rank').
-    # Bugbot regression guard: only apply this fallback when no *explicit* non-score
-    # sort is currently active (e.g. the agent just ran filter_listings with
-    # sort_by="price"/"proximity"/etc.) — otherwise this would silently clobber that
-    # explicit sort and desync the table from what the agent told the user it did.
-    last_sort_by = st.session_state.get("last_sort_by")
-    if last_sort_by is None or last_sort_by in ("semantic_score", "match_score"):
-        listings = _apply_default_match_score_sort(listings)
+    shown = listings_for_display(
+        _read_search_state(),
+        proximity_text,
+        parsed_rules=st.session_state.get("proximity_parsed_rules"),
+    )
+    st.session_state["proximity_parsed_rules"] = shown.parsed_rules
+    if shown.warning:
+        st.warning(shown.warning)
+    listings = shown.listings
 
     consume_analyze_query_param(
         listings,
@@ -1964,38 +1947,14 @@ def _main_body() -> None:
                     st.rerun()
         else:
             prefs = _sync_preferences_from_file()
-            qualitative = (prefs.get("qualitative_preferences") or "").strip()
-            proximity = (prefs.get("proximity_preferences") or "").strip()
-            facing = format_facing_suffix(
-                parse_preferred_directions(prefs.get("preferred_directions"))
-            )
-            preferences_text = qualitative
-            if proximity:
-                preferences_text = (
-                    f"{preferences_text}\n\nProximity: {proximity}".strip()
-                    if preferences_text
-                    else f"Proximity: {proximity}"
-                )
-            if facing:
-                preferences_text = (
-                    f"{preferences_text}\n\n{facing}".strip()
-                    if preferences_text
-                    else facing
-                )
-            if not preferences_text:
-                # Allow analyze when any score-relevant stored preference exists
-                from rental_search_agent.preference_resolution import stored_prefs_to_effective
-
-                if not stored_prefs_to_effective(prefs).has_score_relevant_prefs():
-                    with st.expander("Analysis result", expanded=True):
-                        st.warning("Set Search Preferences in the sidebar first, then click Analyze again.")
-                        if st.button("Close analysis", key="close_analysis_prefs"):
-                            _clear_analysis_selection()
-                            st.rerun()
-                    preferences_text = ""
-                else:
-                    preferences_text = "Match my search preferences"
-            if preferences_text:
+            inputs = prepare_analysis(prefs, st.session_state.get("messages") or [])
+            if inputs is None:
+                with st.expander("Analysis result", expanded=True):
+                    st.warning("Set Search Preferences in the sidebar first, then click Analyze again.")
+                    if st.button("Close analysis", key="close_analysis_prefs"):
+                        _clear_analysis_selection()
+                        st.rerun()
+            else:
                 messages = st.session_state["messages"]
                 current_count = len(messages)
                 if st.session_state.get("chat_summary_message_count") != current_count:
@@ -2006,40 +1965,13 @@ def _main_body() -> None:
                         st.session_state["analysis_result"] = {}
                     st.rerun()
                 conversation_context = st.session_state.get("chat_summary") or ""
-                chat_messages = st.session_state.get("messages") or []
-                search_criteria = _get_active_search_criteria_from_messages(chat_messages)
-                proximity_rules = _get_parsed_proximity_rules_from_messages(chat_messages)
-                chat = dict(search_criteria or {})
-                if qualitative and not is_placeholder_qualitative(qualitative):
-                    chat["qualitative_preferences"] = qualitative
-                effective = merge_chat_over_stored(prefs, chat)
-                if is_placeholder_qualitative(effective.qualitative_preferences):
-                    effective = effective.model_copy(update={"qualitative_preferences": ""})
                 if analyze_listing_id not in analysis_result:
                     with st.spinner("Analyzing listing..."):
-                        try:
-                            result = analyze_listing_against_preferences(
-                                analyze_listing,
-                                preferences_text,
-                                conversation_context=conversation_context or None,
-                                stored_prefs=prefs,
-                                chat_criteria=chat,
-                                proximity_rules=proximity_rules or [],
-                                effective_prefs=effective,
-                            )
-                            st.session_state.setdefault("analysis_result", {})[
-                                analyze_listing_id
-                            ] = result
-                        except Exception as e:
-                            logger.warning(
-                                "Listing analysis failed listing_id=%s: %s",
-                                analyze_listing_id,
-                                e,
-                                exc_info=True,
-                            )
-                            st.session_state.setdefault("analysis_result", {})[
-                                analyze_listing_id
-                            ] = {"error": str(e)}
+                        st.session_state.setdefault("analysis_result", {})[
+                            analyze_listing_id
+                        ] = run_analysis(
+                            analyze_listing, inputs, conversation_context=conversation_context
+                        )
                     st.rerun()
                 result = st.session_state["analysis_result"].get(analyze_listing_id)
                 if result and isinstance(result, dict):
@@ -2056,7 +1988,7 @@ def _main_body() -> None:
                                 analyze_listing,
                                 result,
                                 on_close=_close_analysis,
-                                preferred_directions=effective.preferred_directions,
+                                preferred_directions=inputs.effective_prefs.preferred_directions,
                             )
 
     pending_pref = st.session_state.get("_pending_pref_search")
@@ -2069,13 +2001,13 @@ def _main_body() -> None:
     with st.container(key="rsa_search_progress_slot"):
         progress_slot = st.empty()
     panel = None
-    if pending_pref or chat_work_pending:
+    if not busy and (pending_pref or chat_work_pending):
         panel = SearchProgressPanel(progress_slot)
         bind_search_progress_panel(panel)
     else:
         bind_search_progress_panel(None)
 
-    if isinstance(pending_pref, dict):
+    if isinstance(pending_pref, dict) and not busy:
         st.session_state["_pending_pref_search"] = None
         spinner = pending_pref.get("spinner") or "Searching..."
         try:
@@ -2089,17 +2021,6 @@ def _main_body() -> None:
             if panel is not None:
                 panel.finish()
             bind_search_progress_panel(None)
-        listings = st.session_state.get("display_list") or []
-        display_source = st.session_state.get("display_source")
-        proximity_text = (
-            (st.session_state.get("user_preferences") or {}).get("proximity_preferences")
-            or ""
-        ).strip()
-        if proximity_text and display_source == "enrich" and listings:
-            listings = _apply_proximity_filter_safeguard(listings, proximity_text)
-        last_sort_by = st.session_state.get("last_sort_by")
-        if last_sort_by is None or last_sort_by in ("semantic_score", "match_score"):
-            listings = _apply_default_match_score_sort(listings)
         st.rerun()
 
     # Keep the center column mounted during search. Unmounting it changes the
@@ -2124,8 +2045,13 @@ def _main_body() -> None:
             on_ask_in_chat=_open_chat_panel,
         )
 
-    _render_chat_panel(client, model)
+    _render_chat_panel(client, model, busy=busy)
     _sync_searches_from_runtime()
+    if busy:
+        waiting = SearchProgressPanel(progress_slot)
+        waiting.handle(STAGE_PREPARE, PHASE_END)
+        waiting.handle(STAGE_SEARCH, PHASE_START)
+        _wait_for_running_fetch()
 
 
 def run_ui() -> None:

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Scorecard look</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--font:"Schibsted Grotesk","Segoe UI",sans-serif;--bg:#ffd84d;--ink:#1c1a3a;--soft:#5b5975;--line:#d9d7e6;--field:#fff;--panel:#fff;--act:#1c1a3a;--act2:#37346b;--on-act:#fff;--on:#1c1a3a;--on-on:#fff;--focus:#2f4bff;--r:10px;--br:2px;--br2:12px;
+--sea:#c3d5ff;--land:#fff;--park:#d8efcf;--road:#e6e6ef;--rail:#a7a6c4;--place:#5b5975;--route:#2f4bff;--pin:#1c1a3a;--on-pin:#fff;--hot:#2f4bff;--on-hot:#fff;
+--yes:#08704a;--no:#c02537;--track:#ecebf5;--fill:#2f4bff;--you:#1c1a3a;--on-you:#fff;--note:#fff0b3}
+.logo{font-weight:900;font-size:21px}#top select,#top .tog{border-color:#fff}
+#top .tog[aria-pressed=true]{border-color:var(--on)}
+#work{grid-template-columns:1fr 340px;gap:14px;padding:0 24px 20px}
+#results{background:#fff;border-radius:14px}#map{border-radius:14px}
+.bar{padding:16px 20px 10px}.bar h1{font-size:28px;font-weight:900}
+table{border-collapse:separate;border-spacing:0;width:100%}
+th{font-size:14px;font-weight:600;color:var(--soft);text-align:left;padding:8px;position:sticky;top:0;background:#fff;z-index:1;box-shadow:inset 0 -2px var(--ink);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th:first-child,td:first-child{padding-left:20px}
+tbody tr{cursor:pointer}tbody tr:hover{background:#eef1ff}
+.who{display:grid;grid-template-columns:28px 64px 1fr;gap:10px;align-items:center;width:100%}
+.who>b{font-size:22px;font-weight:900}.ph{height:50px;border-radius:8px;overflow:hidden;display:block}
+.who strong{display:block;line-height:1.2}.who small{font-size:14px;color:var(--soft)}
+.m{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px}.m i{width:54px;height:12px;background:var(--track);border-radius:2px}.m i b{display:block;height:100%;background:var(--fill);border-radius:2px}
+.cell{display:flex;align-items:center;gap:5px;white-space:nowrap;font-weight:600;font-size:15px}
+.cell:has(.no){color:var(--no)}.cell:has(.unk){color:var(--soft)}
+@media(min-width:760px){.nar{display:none}.chatting .opt{display:none}}
+@media(max-width:759px){#results{border-radius:14px 14px 0 0;margin:0 8px}#map{border-radius:0}.bar{padding-inline:16px}
+ thead{display:none}table,tbody{display:block}tr{display:grid;grid-template-columns:1fr 1fr 1fr;padding:14px 16px;border-bottom:1px solid var(--line);gap:8px 6px}
+ td,td:first-child{display:block;padding:0;border:0}td:first-child{grid-column:1/-1}.opt{display:none}
+ td.price{font-weight:800}.m i{display:none}.m{font-size:16px}.cell{font-size:14px}}
+</style></head><body>
+<script src="shared.js"></script><script>
+const cell=(v,t)=>`<span class="cell">${mark(v)}${t}</span>`;
+window.LOOK={logo:'Home search',list:a=>`<table><thead><tr><th>Home</th><th>Match</th><th>Rent</th><th>To work</th><th>Balcony</th><th>Pets</th><th class="opt">Faces west</th><th class="opt">Size</th></tr></thead><tbody>${a.map(h=>`<tr data-home="${h.id}" data-act="open" data-id="${h.id}"><td><button class="who" data-act="open" data-id="${h.id}"><b>${h.id}</b><span class="ph">${art(h)}</span><span><strong>${h.name}</strong><small>${h.area}</small></span></button></td><td><span class="m">${h.score}%<i><b style="width:${h.score}%"></b></i></span></td><td class="price"><span class="cell">${money(h.price)}</span></td><td>${cell('yes',total(h)+' min')}</td><td>${cell(h.balcony,h.balcony==='yes'?'Balcony':'No balcony')}</td><td>${cell(h.pets,h.pets==='yes'?'Pets':h.pets==='no'?'No pets':'Ask<span class="nar"> about pets</span>')}</td><td class="opt">${cell(h.facing==='West'?'yes':h.facing?'no':null,h.facing||'Ask')}</td><td class="opt">${h.sq}</td></tr>`).join('')}</tbody></table>`};
+start();
+</script></body></html>

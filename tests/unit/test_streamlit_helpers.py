@@ -7,12 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-from rental_search_agent.models import ProximityRule
 from rental_search_agent.streamlit_app import (
     PREF_KEYS,
     _analyze_button_key,
-    _apply_default_match_score_sort,
-    _apply_proximity_filter_safeguard,
     _build_map_data,
     _escape_markdown_link_text,
     _format_bedrooms,
@@ -200,38 +197,6 @@ class TestDisplayRankUsage:
         assert points[0]["label"] == "$2,800"
         assert points[1]["label"] == "$1.25M"
 
-    def test_proximity_safeguard_preserves_rank_across_filter_roundtrip(self):
-        rule = ProximityRule(location="downtown", mode="drive", max_minutes=30)
-        listings = [
-            {
-                "id": "a",
-                "title": "A",
-                "url": "https://x.com/a",
-                "address": "1 A St",
-                "price": 2000,
-                "bedrooms": 1,
-                "rank": 1,
-                "proximity": {"downtown|drive": {"duration_min": 10, "distance_km": 5}},
-            },
-            {
-                "id": "b",
-                "title": "B",
-                "url": "https://x.com/b",
-                "address": "2 B St",
-                "price": 2200,
-                "bedrooms": 1,
-                "rank": 2,
-                "proximity": {"downtown|drive": {"duration_min": 20, "distance_km": 12}},
-            },
-        ]
-        with patch(
-            "rental_search_agent.streamlit_app.parse_proximity_preferences",
-            return_value=[rule],
-        ):
-            result = _apply_proximity_filter_safeguard(listings, "30 min drive to downtown")
-        result_by_id = {lst["id"]: lst for lst in result}
-        assert result_by_id["a"]["rank"] == 1
-        assert result_by_id["b"]["rank"] == 2
 
 
 # Note: TestGetLatestSearchListings was removed — _get_latest_search_listings()
@@ -381,61 +346,6 @@ class TestFormatMapPriceLabel:
         assert _format_map_price_label({"price": "n/a"}) == "—"
 
 
-class TestApplyDefaultMatchScoreSort:
-    """Regression tests for the display-only default sort-by-match-score behavior."""
-
-    def test_sorts_descending_by_semantic_score(self):
-        listings = [
-            {"id": "a", "rank": 1, "semantic_score": 0.2},
-            {"id": "b", "rank": 2, "semantic_score": 0.9},
-            {"id": "c", "rank": 3, "semantic_score": 0.5},
-        ]
-        result = _apply_default_match_score_sort(listings)
-        assert [lst["id"] for lst in result] == ["b", "c", "a"]
-
-    def test_listings_missing_score_sort_last(self):
-        listings = [
-            {"id": "a", "rank": 1, "semantic_score": 0.4},
-            {"id": "b", "rank": 2},
-            {"id": "c", "rank": 3, "semantic_score": 0.8},
-        ]
-        result = _apply_default_match_score_sort(listings)
-        assert [lst["id"] for lst in result] == ["c", "a", "b"]
-
-    def test_no_scores_leaves_order_unchanged(self):
-        listings = [{"id": "a", "rank": 1}, {"id": "b", "rank": 2}]
-        result = _apply_default_match_score_sort(listings)
-        assert [lst["id"] for lst in result] == ["a", "b"]
-
-    def test_does_not_mutate_rank_field(self):
-        # Display-only sort: 'rank' (used for "listing N" LLM references) must survive
-        # unchanged even though displayed order changes.
-        listings = [
-            {"id": "a", "rank": 1, "semantic_score": 0.1},
-            {"id": "b", "rank": 2, "semantic_score": 0.9},
-        ]
-        result = _apply_default_match_score_sort(listings)
-        result_by_id = {lst["id"]: lst for lst in result}
-        assert result_by_id["a"]["rank"] == 1
-        assert result_by_id["b"]["rank"] == 2
-
-    def test_prefers_match_score_over_semantic_score(self):
-        listings = [
-            {"id": "a", "rank": 1, "match_score": 0.2, "semantic_score": 0.99},
-            {"id": "b", "rank": 2, "match_score": 0.8, "semantic_score": 0.1},
-        ]
-        result = _apply_default_match_score_sort(listings)
-        assert [lst["id"] for lst in result] == ["b", "a"]
-
-    def test_invalid_scores_do_not_crash_or_reorder(self):
-        listings = [
-            {"id": "a", "rank": 1, "match_score": "n/a"},
-            {"id": "b", "rank": 2, "match_score": 0.5},
-        ]
-        result = _apply_default_match_score_sort(listings)
-        assert [lst["id"] for lst in result] == ["b", "a"]
-
-
 class TestRunSidebarSearch:
     def _session(self, **kwargs):
         state = {
@@ -460,7 +370,7 @@ class TestRunSidebarSearch:
         with (
             patch("rental_search_agent.streamlit_app.st") as mock_st,
             patch(
-                "rental_search_agent.streamlit_app.search", return_value=resp
+                "rental_search_agent.workflows.preference_search.search", return_value=resp
             ) as mock_search,
         ):
             mock_st.session_state = session
@@ -483,7 +393,7 @@ class TestRunSidebarSearch:
         session = self._session()
         with (
             patch("rental_search_agent.streamlit_app.st") as mock_st,
-            patch("rental_search_agent.streamlit_app.search") as mock_search,
+            patch("rental_search_agent.workflows.preference_search.search") as mock_search,
         ):
             mock_st.session_state = session
             _run_sidebar_search({"location": "", "min_bedrooms": "2"}, {})
@@ -495,7 +405,7 @@ class TestRunSidebarSearch:
         session = self._session()
         with (
             patch("rental_search_agent.streamlit_app.st") as mock_st,
-            patch("rental_search_agent.streamlit_app.search") as mock_search,
+            patch("rental_search_agent.workflows.preference_search.search") as mock_search,
         ):
             mock_st.session_state = session
             _run_sidebar_search({"location": "Vancouver", "min_bedrooms": ""}, {})

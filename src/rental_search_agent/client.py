@@ -3,10 +3,11 @@
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 from zoneinfo import ZoneInfo
 
 from openai import OpenAI
@@ -27,6 +28,7 @@ from rental_search_agent.geocoding import (
 from rental_search_agent.listing_analysis import analyze_listing_against_preferences as do_analyze_listing_against_preferences
 from rental_search_agent.logging_config import (
     clear_run_id,
+    describe_error,
     get_run_id,
     log_stage,
     new_run_id,
@@ -71,7 +73,9 @@ from rental_search_agent.preference_store import (
     default_preferences_file_path,
 )
 from rental_search_agent.session_runtime import (
+    SearchRefused,
     get_capability_policy,
+    get_hosted,
     get_searches_used,
     load_active_preferences,
     save_active_preferences,
@@ -81,6 +85,7 @@ from rental_search_agent.session_runtime import (
 from rental_search_agent.proximity import enrich_listings_with_proximity as do_enrich_listings_with_proximity
 from rental_search_agent.proximity_parser import parse_proximity_preferences as do_parse_proximity_preferences
 from rental_search_agent.match_scoring import score_listings_by_preferences as do_score_listings_by_preferences
+from rental_search_agent.search_regions import canonicalize_search_locations
 from rental_search_agent.search_regions import expand_search_region as do_expand_search_region
 from rental_search_agent.summarizer import summarize_listings as do_summarize_listings
 from rental_search_agent.server import (
@@ -146,13 +151,15 @@ def _persist_fill_in_from_chat(chat_criteria: dict | None) -> None:
         if filled != stored:
             _save_preferences_to_file(filled)
     except Exception:
-        logger.warning("Failed to persist preference fill-in from chat", exc_info=True)
+        logger.warning("Failed to persist preference fill-in from chat", exc_info=not get_hosted())
 
 
 def _filters_log_summary(filters: dict | None) -> str:
     """Compact, non-secret summary of rental_search filters for logs."""
     if not isinstance(filters, dict):
         return ""
+    if get_hosted():  # not checked yet, so any of them could hold what someone typed
+        return f"filters={len(filters)}"
     parts: list[str] = []
     loc = filters.get("location")
     if loc is not None:
@@ -182,7 +189,8 @@ def _tool_result_log_summary(name: str, parsed: object) -> str:
     if not isinstance(parsed, dict):
         return "result=non-dict"
     if "error" in parsed:
-        err = str(parsed.get("error") or "")[:160]
+        # The text can repeat what someone typed. In the service, that stays out of the log.
+        err = str(parsed.get("code") or "error") if get_hosted() else str(parsed.get("error") or "")[:160]
         return f"error={err!r}"
     if name == "rental_search":
         failed = parsed.get("failed_locations") or []
@@ -640,6 +648,9 @@ CHAT_DISABLED_TOOL_NAMES = frozenset(
         "modify_viewing_plan",
     }
 )
+# What the assistant hears in the web service, in place of the provider's own words.
+SOURCE_DOWN = "The listing source could not be reached. Try again in a few minutes."
+GAVE_UP = "I could not finish that. Try asking for one change at a time."
 AGENT_TOOLS = [
     t for t in TOOLS if t.get("function", {}).get("name") not in CHAT_DISABLED_TOOL_NAMES
 ]
@@ -647,7 +658,8 @@ AGENT_TOOLS = [
 
 def _get_current_listings_from_messages(messages: list[dict]) -> list[dict]:
     """Return the listings array from the most recent tool result that has 'listings' (rental_search or filter_listings)."""
-    for msg in reversed(messages):
+    for i in range(len(messages) - 1, -1, -1):
+        msg = messages[i]
         if msg.get("role") != "tool":
             continue
         try:
@@ -657,6 +669,8 @@ def _get_current_listings_from_messages(messages: list[dict]) -> list[dict]:
         if isinstance(data, dict) and "listings" in data:
             raw = data.get("listings")
             if isinstance(raw, list):
+                if i == _tool_result_message_index(messages, "rental_search"):
+                    return _get_master_listings_from_messages(messages)  # all cities searched
                 return raw
         if isinstance(data, dict) and "error" in data:
             continue
@@ -665,34 +679,64 @@ def _get_current_listings_from_messages(messages: list[dict]) -> list[dict]:
     return []
 
 
-def _get_listings_from_tool(messages: list[dict], tool_name: str) -> list[dict]:
-    """Return listings from the most recent result of a specific tool, identified by tool_call_id mapping."""
-    id_to_name: dict[str, str] = {}
-    for msg in messages:
-        if msg.get("role") != "assistant":
+def _working_searches(messages: list[dict], index: int) -> list[tuple[dict, list[dict]]]:
+    """Filters and homes of each rental_search made by ``messages[index]``, failures left out.
+
+    There are several when the assistant searched several cities at once.
+    """
+    results: dict[str | None, str] = {}
+    for later in messages[index + 1 :]:
+        if later.get("role") != "tool":
+            break
+        results[later.get("tool_call_id")] = later.get("content") or "{}"
+    searches = []
+    for tc in messages[index].get("tool_calls") or []:
+        fn = tc.get("function") or {}
+        if fn.get("name") != "rental_search":
             continue
-        for tc in msg.get("tool_calls") or []:
-            tc_id = tc.get("id")
-            name = (tc.get("function") or {}).get("name")
-            if tc_id and name:
-                id_to_name[tc_id] = name
-    for msg in reversed(messages):
-        if msg.get("role") != "tool":
-            continue
-        if id_to_name.get(msg.get("tool_call_id")) != tool_name:
+        homes: object = []
+        if tc.get("id") in results:
+            try:
+                data = json.loads(results[tc.get("id")])
+            except (json.JSONDecodeError, TypeError):
+                data = None
+            homes = data.get("listings") if isinstance(data, dict) else None
+        if not isinstance(homes, list):
             continue
         try:
-            data = json.loads(msg.get("content") or "{}")
-        except (json.JSONDecodeError, TypeError):
-            continue
-        if isinstance(data, dict) and isinstance(data.get("listings"), list):
-            return data["listings"]
+            filters = json.loads(fn.get("arguments") or "{}").get("filters")
+        except (json.JSONDecodeError, TypeError, AttributeError):
+            filters = None
+        searches.append((filters if isinstance(filters, dict) else {}, homes))
+    return searches
+
+
+def _last_working_searches(messages: list[dict]) -> list[tuple[dict, list[dict]]]:
+    """The searches the current homes came from."""
+    for i in range(len(messages) - 1, -1, -1):
+        if searches := _working_searches(messages, i):
+            return searches
     return []
 
 
+def _combined_filters(searches: list[tuple[dict, list[dict]]]) -> dict:
+    """One set of filters for searches made together: the last one's, with every location."""
+    combined = dict(searches[-1][0])
+    locations: list[str] = []
+    for filters, _ in searches:
+        location = filters.get("location") or []
+        locations += [x for x in ([location] if isinstance(location, str) else location) if x not in locations]
+    if len(searches) > 1 and len(locations) > 1:
+        combined["location"] = locations
+    return combined
+
+
 def _get_master_listings_from_messages(messages: list[dict]) -> list[dict]:
-    """Return listings from the most recent rental_search result (the master set)."""
-    return _get_listings_from_tool(messages, "rental_search")
+    """Return the homes of the latest search (the master set), from every city it covered."""
+    homes: list[dict] = []
+    for _, found in _last_working_searches(messages):
+        homes = _merge_listing_dicts(homes, found) if homes else found
+    return homes
 
 
 _STRUCTURAL_CRITERIA_KEYS = (
@@ -713,7 +757,7 @@ def _get_active_search_criteria_from_messages(messages: list[dict]) -> dict:
     search_criteria_to_text_blob() query used by score_listings_by_preferences /
     analyze_listing_preferences.
 
-    location and listing_type always come from the most recent rental_search call, since
+    location and listing_type always come from the most recent rental_search that worked, since
     filter_listings never carries either (it only narrows bed/bath/sqft/price/house_categories). Bed/bath/sqft/
     price/house_categories start from that same rental_search call's own filters, then get overlaid — per
     field, not wholesale — by any later filter_listings call(s) that explicitly supply that
@@ -730,32 +774,30 @@ def _get_active_search_criteria_from_messages(messages: list[dict]) -> dict:
     criteria: dict = {"location": None, "listing_type": None}
     for key in _STRUCTURAL_CRITERIA_KEYS:
         criteria[key] = None
-    for msg in messages:
+    for i, msg in enumerate(messages):
         if msg.get("role") != "assistant":
             continue
+        if searches := _working_searches(messages, i):
+            # A new search fully resets everything, including location/listing_type.
+            filters = _combined_filters(searches)
+            loc = filters.get("location")
+            criteria = {
+                "location": location_as_display(loc) if loc else None,
+                "listing_type": filters.get("listing_type"),
+            }
+            for key in _STRUCTURAL_CRITERIA_KEYS:
+                criteria[key] = filters.get(key)
         for tc in msg.get("tool_calls") or []:
             fn = tc.get("function") or {}
-            name = fn.get("name")
-            if name not in ("rental_search", "filter_listings"):
+            if fn.get("name") != "filter_listings":
                 continue
             try:
                 args = json.loads(fn.get("arguments") or "{}")
             except (json.JSONDecodeError, TypeError):
                 args = {}
-            if name == "rental_search":
-                # A new search fully resets everything, including location/listing_type.
-                filters = args.get("filters") or {}
-                loc = filters.get("location")
-                criteria = {
-                    "location": location_as_display(loc) if loc else None,
-                    "listing_type": filters.get("listing_type"),
-                }
-                for key in _STRUCTURAL_CRITERIA_KEYS:
-                    criteria[key] = filters.get(key)
-            else:
-                for key in _STRUCTURAL_CRITERIA_KEYS:
-                    if args.get(key) is not None:
-                        criteria[key] = args[key]
+            for key in _STRUCTURAL_CRITERIA_KEYS:
+                if args.get(key) is not None:
+                    criteria[key] = args[key]
     return criteria
 
 
@@ -779,23 +821,10 @@ def _get_parsed_proximity_rules_from_messages(messages: list[dict]) -> list[dict
 
 
 def get_last_rental_search_filters(messages: list[dict]) -> dict | None:
-    """Return the filters dict from the most recent rental_search tool call, or None."""
-    last: dict | None = None
-    for msg in messages:
-        if msg.get("role") != "assistant":
-            continue
-        for tc in msg.get("tool_calls") or []:
-            fn = tc.get("function") or {}
-            if fn.get("name") != "rental_search":
-                continue
-            try:
-                args = json.loads(fn.get("arguments") or "{}")
-            except (json.JSONDecodeError, TypeError):
-                args = {}
-            filters = args.get("filters")
-            if isinstance(filters, dict) and filters:
-                last = dict(filters)
-    return last
+    """Return the filters the current homes were fetched with, or None. Failed searches,
+    which left those homes in place, do not count."""
+    searches = _last_working_searches(messages)
+    return (_combined_filters(searches) or None) if searches else None
 
 
 def _splice_apply_before_ask_user(
@@ -1168,7 +1197,7 @@ def run_tool(
             try:
                 f = RentalSearchFilters.model_validate(arguments["filters"])
             except Exception as e:
-                logger.warning("rental_search invalid filters: %s", e)
+                logger.warning("rental_search invalid filters: %s", describe_error(e))
                 return json.dumps({"error": f"Invalid filters: {e}"})
             policy = get_capability_policy()
             locations = f.location_list()
@@ -1188,26 +1217,30 @@ def run_tool(
                         "sign_in_required": True,
                     }
                 )
+            hosted = get_hosted()
+            if hosted:
+                try:
+                    hosted.before_search(len(canonicalize_search_locations(locations)))
+                except SearchRefused as e:
+                    return json.dumps({"error": str(e), "code": "search_refused"})
             # Charge guest credit when a scrape is attempted (not only on success),
             # so transient Apify failures cannot bypass cost limits.
             used = policy.record_scrape()
             set_searches_used(used)
             # Fill empty stored Search Preferences from chat filters (never overwrite non-empty).
             try:
-                dumped = f.model_dump(exclude_none=True)
-                dumped["location"] = f.location_display()
-                _persist_fill_in_from_chat(dumped)
+                _persist_fill_in_from_chat(f.model_dump(exclude_none=True))
             except Exception:
-                logger.debug("rental_search preference fill-in failed", exc_info=True)
+                logger.debug("rental_search preference fill-in failed", exc_info=not hosted)
             try:
                 stage_ctx = {"filters": filters_summary} if filters_summary else {}
                 with log_stage(logger, "rental_search", **stage_ctx):
                     resp = search(f)
             except SearchBackendError as e:
-                logger.warning("rental_search backend failure: %s", e)
+                logger.warning("rental_search backend failure: %s", describe_error(e) if hosted else e)
                 return json.dumps(
                     {
-                        "error": str(e),
+                        "error": SOURCE_DOWN if hosted else str(e),
                         "anon_searches_used": get_searches_used(),
                         "anon_searches_remaining": policy.remaining_searches(),
                     }
@@ -1439,6 +1472,8 @@ def run_tool(
         preferences_text = (arguments.get("preferences_text") or "").strip()
         if not listing or not isinstance(listing, dict):
             return json.dumps({"error": "listing is required and must be a non-empty object."})
+        # The model may have seen, or repeated, only a part of it.
+        listing = next((home for home in current_listings or [] if home.get("id") == listing.get("id")), listing)
         if not preferences_text:
             return json.dumps({"error": "preferences_text is required and must be non-empty."})
         stored = _load_preferences_from_file()
@@ -1639,7 +1674,7 @@ def _load_env_file(path: Path) -> None:
                 key, _, value = line.partition("=")
                 key = key.strip()
                 if key and key not in os.environ:
-                    os.environ[key] = value.strip()
+                    os.environ[key] = re.sub(r"\s#.*", "", value).strip()  # without a comment after it
     # After env load so LOG_LEVEL / LOG_FILE from .env are visible.
     configure_logging(project_root=project_root)
 
@@ -1745,7 +1780,41 @@ def _listing_state_from_messages(messages: list[dict]) -> dict | None:
     }
 
 
-def _stream_llm_call(client: OpenAI, model: str, messages: list[dict]) -> Iterator[dict]:
+def _after_search(
+    messages: list[dict],
+    assistant_msg: dict,
+    tool_results: list[dict],
+    result: object,
+    *,
+    earlier: list[dict],
+) -> tuple[list[dict], dict | None]:
+    """Conversation and listing_state just after a search, before ranking or later tool calls.
+
+    Tool calls that have not run yet are left out, so every call has its result. ``earlier``
+    holds homes from other cities searched in the same batch.
+    """
+    done = {r["tool_call_id"] for r in tool_results}
+    finished = [tc for tc in assistant_msg["tool_calls"] if tc["id"] in done]
+    so_far = [*messages, {**assistant_msg, "tool_calls": finished}, *tool_results]
+    found = result.get("listings") if isinstance(result, dict) else None
+    if not isinstance(found, list):
+        found = []
+        if not earlier:
+            return so_far, None
+    homes = _merge_listing_dicts(earlier, found) if earlier else found
+    return so_far, {
+        "display_list": homes,
+        "master_list": homes,
+        "search_master": homes,
+        "display_source": "search",
+        "last_sort_by": None,
+        "fetched": True,
+    }
+
+
+def _stream_llm_call(
+    client: OpenAI, model: str, messages: list[dict], tool_choice: str = "auto"
+) -> Iterator[dict]:
     """Stream one chat.completions call. Yields {"type": "text_delta", "delta": str} as content
     arrives. Returns (content, tool_calls) via the generator's return value (retrieve with
     `x = yield from _stream_llm_call(...)`), where tool_calls is a list of
@@ -1758,7 +1827,7 @@ def _stream_llm_call(client: OpenAI, model: str, messages: list[dict]) -> Iterat
         model=model,
         messages=messages,
         tools=AGENT_TOOLS,
-        tool_choice="auto",
+        tool_choice=tool_choice,
         stream=True,
     )
     for chunk in stream:
@@ -1788,7 +1857,9 @@ def _stream_llm_call(client: OpenAI, model: str, messages: list[dict]) -> Iterat
     return "".join(content_parts), tool_calls
 
 
-def _llm_call_with_fallback(client: OpenAI, model: str, messages: list[dict]) -> Iterator[dict]:
+def _llm_call_with_fallback(
+    client: OpenAI, model: str, messages: list[dict], tool_choice: str = "auto"
+) -> Iterator[dict]:
     """Streams the LLM call via _stream_llm_call; if that raises (some providers stream tool-call
     arguments inconsistently), retries once non-streaming. Yields text_delta events. Returns
     (content, tool_calls), or None if the LLM returned no usable response (empty choices/message).
@@ -1798,16 +1869,16 @@ def _llm_call_with_fallback(client: OpenAI, model: str, messages: list[dict]) ->
     text before the fallback's own text_delta (its full, authoritative content) arrives —
     otherwise the partial and fallback text would be shown concatenated instead of replaced."""
     try:
-        content, tool_calls = yield from _stream_llm_call(client, model, messages)
+        content, tool_calls = yield from _stream_llm_call(client, model, messages, tool_choice)
         return content, tool_calls
     except Exception as e:
-        logger.warning("Streaming LLM call failed (%s); retrying non-streaming.", e)
+        logger.warning("Streaming LLM call failed (%s); retrying non-streaming.", describe_error(e))
     yield {"type": "text_reset"}
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
         tools=AGENT_TOOLS,
-        tool_choice="auto",
+        tool_choice=tool_choice,
     )
     if not resp or not resp.choices:
         return None
@@ -1824,20 +1895,22 @@ def _llm_call_with_fallback(client: OpenAI, model: str, messages: list[dict]) ->
     return content, tool_calls
 
 
-def _call_llm(client: OpenAI, model: str, messages: list[dict], *, stream: bool) -> Iterator[dict]:
+def _call_llm(
+    client: OpenAI, model: str, messages: list[dict], *, stream: bool, tool_choice: str = "auto"
+) -> Iterator[dict]:
     """Calls the LLM once. If stream=True, streams text_delta events (with non-streaming
     fallback on malformed tool-call streaming). If stream=False, performs the original plain
     (non-streaming) call with no text_delta events — used by run_agent_step so its behavior
     (and existing test mocks, which model the non-streaming response shape) is unaffected.
     Returns (content, tool_calls), or None if the LLM returned no usable response."""
     if stream:
-        result = yield from _llm_call_with_fallback(client, model, messages)
+        result = yield from _llm_call_with_fallback(client, model, messages, tool_choice)
         return result
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
         tools=AGENT_TOOLS,
-        tool_choice="auto",
+        tool_choice=tool_choice,
     )
     if not resp or not resp.choices:
         return None
@@ -1851,6 +1924,10 @@ def _call_llm(client: OpenAI, model: str, messages: list[dict], *, stream: bool)
     return msg.content or "", tool_calls
 
 
+# Called with (messages, listing_state) as of now; listing_state is None when unchanged.
+StepCheckpoint = Callable[[list[dict], "dict | None"], None]
+
+
 def run_agent_step_events(
     client: OpenAI,
     model: str,
@@ -1858,6 +1935,9 @@ def run_agent_step_events(
     *,
     stream: bool = True,
     progress=None,
+    checkpoint: StepCheckpoint | None = None,
+    max_rounds: int | None = None,
+    shown: Callable[[list[dict]], list[dict]] | None = None,
 ) -> Iterator[dict]:
     """Generator version of run_agent_step that reports live progress. Yields:
       {"type": "round_start"} - before each LLM call. A "round" is one LLM call plus any tool
@@ -1880,15 +1960,33 @@ def run_agent_step_events(
         it; `seq` pairs a tool_end with its tool_start (unique per tool call within this step).
       {"type": "done", "messages": [...], "ask_user_payload": dict | None, "listing_state": dict | None}
         - always the last event; carries the same info run_agent_step returns as a tuple.
+
+    ``checkpoint`` is for a consumer that can be stopped before "done" arrives. It is called
+    after each search and after each round of tools, before the next event, with a conversation
+    that is valid to continue from.
+
+    ``max_rounds`` bounds what one message can cost: in the last round the model may only reply.
+
+    ``shown`` makes what the model is sent from the conversation, which itself stays whole.
     """
-    set_run_id(new_run_id())
+    own_run_id = get_run_id() is None
+    if own_run_id:
+        set_run_id(new_run_id())
     logger.info("agent_step started run_id=%s", get_run_id())
     try:
         yield from _run_agent_step_events_body(
-            client, model, messages, stream=stream, progress=progress
+            client,
+            model,
+            messages,
+            stream=stream,
+            progress=progress,
+            checkpoint=checkpoint,
+            max_rounds=max_rounds,
+            shown=shown,
         )
     finally:
-        clear_run_id()
+        if own_run_id:
+            clear_run_id()
 
 
 def _run_agent_step_events_body(
@@ -1898,15 +1996,25 @@ def _run_agent_step_events_body(
     *,
     stream: bool = True,
     progress=None,
+    checkpoint: StepCheckpoint | None = None,
+    max_rounds: int | None = None,
+    shown: Callable[[list[dict]], list[dict]] | None = None,
 ) -> Iterator[dict]:
     """Inner agent-step generator; caller owns run_id lifecycle."""
     last_listing_state: dict | None = None
+    fetched = False  # whether this step has fetched any homes
     seq = 0
     workflow = SearchWorkflowEmitter(progress)
+    rounds = 0
     while True:
+        rounds += 1
+        last_round = rounds == max_rounds
         yield {"type": "round_start"}
         logger.debug("Calling LLM (model=%s)...", model)
-        result = yield from _call_llm(client, model, messages, stream=stream)
+        sent = shown(messages) if shown else messages
+        result = yield from _call_llm(
+            client, model, sent, stream=stream, tool_choice="none" if last_round else "auto"
+        )
         if result is None:
             logger.warning("LLM returned empty choices (possible API error or context too long); aborting step.")
             workflow.finish(ok=False)
@@ -1918,6 +2026,11 @@ def _run_agent_step_events_body(
             }
             return
         content, tool_calls_raw = result
+        if last_round and tool_calls_raw:  # not every model keeps to tool_choice
+            tool_calls_raw = []
+            if not content:
+                content = GAVE_UP
+                yield {"type": "text_delta", "delta": content}
         logger.debug("LLM responded")
         if tool_calls_raw:
             logger.debug("LLM requested %d tool(s): %s", len(tool_calls_raw), [tc["name"] for tc in tool_calls_raw])
@@ -1983,7 +2096,7 @@ def _run_agent_step_events_body(
                         len(filter_source or []),
                         use_master,
                     )
-                elif name == "summarize_listings":
+                elif name in ("summarize_listings", "analyze_listing_preferences"):
                     filter_source = current_listings
                 elif name == "score_listings_by_preferences":
                     filter_source = overlay_enrichment_on_master(
@@ -2022,6 +2135,16 @@ def _run_agent_step_events_body(
                     ok = not (isinstance(parsed_result, dict) and "error" in parsed_result)
                 except (json.JSONDecodeError, TypeError):
                     pass
+                if name == "rental_search" and checkpoint is not None:
+                    checkpoint(
+                        *_after_search(
+                            messages,
+                            assistant_msg,
+                            [*tool_results, {"role": "tool", "tool_call_id": tc["id"], "content": result_str}],
+                            parsed_result,
+                            earlier=master_listings if batch_search_count else [],
+                        )
+                    )
                 if label:
                     yield {"type": "tool_end", "name": name, "label": label, "ok": ok, "seq": seq}
                 summary = _tool_result_log_summary(name, parsed_result)
@@ -2069,6 +2192,7 @@ def _run_agent_step_events_body(
                                 if isinstance(search_filters, dict) and search_filters:
                                     last_scrape_filters = dict(search_filters)
                             batch_search_count += 1
+                            fetched = True
                             current_listings = master_listings
                             display_source = "search"
                             remaining_searches = sum(
@@ -2106,8 +2230,9 @@ def _run_agent_step_events_body(
                                             search_stage="close",
                                         )
                                     except Exception:
-                                        logger.exception(
-                                            "Automatic preference pipeline failed after rental_search"
+                                        logger.error(
+                                            "Automatic preference pipeline failed after rental_search",
+                                            exc_info=not get_hosted(),
                                         )
                                         apply_ok = False
                                         pending_apply_result = None
@@ -2125,8 +2250,8 @@ def _run_agent_step_events_body(
                                             or pending_apply_result.skipped
                                         ):
                                             logger.warning(
-                                                "auto-apply soft failures warnings=%s skipped=%s",
-                                                pending_apply_result.warnings,
+                                                "auto-apply soft failures warnings=%d skipped=%s",
+                                                len(pending_apply_result.warnings),
                                                 pending_apply_result.skipped,
                                             )
                                         logger.info(
@@ -2254,6 +2379,7 @@ def _run_agent_step_events_body(
                             "search_master": master_listings or [],
                             "display_source": resolved_display_source,
                             "last_sort_by": last_sort_by,
+                            "fetched": fetched,
                         }
                         ask_user_payload = {
                             "tool_call_id": tc["id"],
@@ -2265,6 +2391,10 @@ def _run_agent_step_events_body(
                             _splice_apply_before_ask_user(
                                 assistant_msg, tool_results, pending_apply_result
                             )
+                        # Nobody will answer the calls after it, and a provider refuses a
+                        # conversation with a call that has no answer.
+                        kept = {tc["id"], *(result["tool_call_id"] for result in tool_results)}
+                        assistant_msg["tool_calls"] = [c for c in assistant_msg["tool_calls"] if c["id"] in kept]
                         workflow.finish()
                         yield {
                             "type": "done",
@@ -2292,10 +2422,13 @@ def _run_agent_step_events_body(
                 # last_sort_by is already carried forward incrementally above (seeded from
                 # history, mutated only by order-defining tools), so no extra fallback needed here.
                 "last_sort_by": last_sort_by,
+                "fetched": fetched,
             }
             messages = messages + [assistant_msg] + tool_results
             if pending_apply_result and pending_apply_result.applied:
                 messages = messages + make_apply_tool_messages(pending_apply_result)
+            if checkpoint is not None:
+                checkpoint(messages, last_listing_state)
             continue
         # No tool calls: final assistant reply
         messages = messages + [{"role": "assistant", "content": content or ""}]

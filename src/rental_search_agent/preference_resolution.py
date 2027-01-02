@@ -12,6 +12,7 @@ from rental_search_agent.preferred_directions import (
     parse_preferred_directions,
     serialize_preferred_directions,
 )
+from rental_search_agent.search_regions import format_search_locations
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ def _parse_optional_float(value: Any, *, field: str | None = None) -> Optional[f
         return float(s)
     except ValueError:
         if field is not None:
-            logger.warning("Failed to parse %s as float: %r", field, value)
+            logger.warning("Failed to parse %s as float", field)
         return None
 
 
@@ -111,7 +112,7 @@ def _parse_optional_bool(value: Any, *, field: str | None = None) -> Optional[bo
     if s in ("0", "false", "no", "n", "off"):
         return False
     if field is not None:
-        logger.warning("Failed to parse %s as bool: %r", field, value)
+        logger.warning("Failed to parse %s as bool", field)
     return None
 
 
@@ -125,7 +126,7 @@ def _parse_listing_type(value: Any, *, field: str | None = None) -> Optional[str
     if s in ("for_sale", "sale", "buy"):
         return "for_sale"
     if field is not None:
-        logger.warning("Failed to parse %s as listing_type: %r", field, value)
+        logger.warning("Failed to parse %s as listing_type", field)
     return None
 
 
@@ -249,7 +250,7 @@ def chat_criteria_to_partial(chat: Mapping[str, Any] | None) -> dict[str, Any]:
         if text_key in chat and chat.get(text_key) is not None:
             raw = chat.get(text_key)
             if text_key == "location" and isinstance(raw, list):
-                s = ", ".join(str(x).strip() for x in raw if x and str(x).strip())
+                s = format_search_locations(raw)
             else:
                 s = str(raw or "").strip()
             if s:
@@ -338,6 +339,9 @@ def fill_empty_stored_from_chat(
             continue  # never overwrite non-empty stored
         if isinstance(value, bool):
             out[key] = "true" if value else "false"
+        elif isinstance(value, float) and value.is_integer():
+            # "3000", as the form saves it. "3000.0" would look like a changed search.
+            out[key] = str(int(value))
         else:
             out[key] = str(value)
     if partial.get("preferred_directions") and not (out.get("preferred_directions") or "").strip():

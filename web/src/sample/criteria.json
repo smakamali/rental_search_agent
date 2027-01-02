@@ -1,0 +1,38 @@
+{
+ "rent": {
+  "budget_max": 2900,
+  "cities": [
+   "Vancouver, BC",
+   "Burnaby, BC"
+  ],
+  "listing_type": "for_rent",
+  "max_bedrooms": null,
+  "min_bathrooms": null,
+  "min_bedrooms": 2,
+  "min_sqft": 750,
+  "preferred_directions": [
+   "W"
+  ],
+  "proximity_preferences": "40 min by transit to Waterfront Station",
+  "qualitative_preferences": "balcony, pets allowed, parking, quiet and bright",
+  "require_den": false
+ },
+ "sale": {
+  "budget_max": 1000000,
+  "cities": [
+   "Vancouver, BC",
+   "Burnaby, BC"
+  ],
+  "listing_type": "for_sale",
+  "max_bedrooms": null,
+  "min_bathrooms": null,
+  "min_bedrooms": 2,
+  "min_sqft": 750,
+  "preferred_directions": [
+   "W"
+  ],
+  "proximity_preferences": "40 min by transit to Waterfront Station",
+  "qualitative_preferences": "balcony, pets allowed, parking, quiet and bright",
+  "require_den": false
+ }
+}

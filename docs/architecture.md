@@ -77,6 +77,13 @@ Conversation tool-result messages are the durable source for reconstructing list
 | `server.py` | FastMCP stdio server wrapping domain operations |
 | `streamlit_app.py` | Chat UI, auth sidebar, Search Preferences, session wiring |
 | `streamlit_results.py` | Results table / map presentation |
+| `streamlit_running_search.py` | Keeps a search's results when a click stops the script running it |
+| `listing_display.py` | Facts about one listing for display (price, rank, match, commute); no UI library |
+| `workflows/state.py` | `SearchState`: one search and its conversation as a plain value |
+| `workflows/display.py` | Which homes to show and in what order (commute limit, default match sort) |
+| `workflows/preference_search.py` | Search from saved preferences: fetch or re-rank, with guest limits and progress |
+| `workflows/agent_results.py` | System message, user messages and answers, and applying an assistant turn's results |
+| `workflows/analysis.py` | What to compare a listing with, and running that analysis |
 | `streamlit_analysis.py` / `analysis_view.py` / `display_format.py` | Analyze UI and formatting |
 | `adapter.py` | Multi-city fan-out, merge, dedupe |
 | `backends/apify_realtor_ca.py` | Apify actor runs, retries, map dataset → `Listing` |
@@ -95,6 +102,65 @@ Conversation tool-result messages are the durable source for reconstructing list
 | `session_runtime.py` / `auth_principal.py` / `auth_allowlist.py` / `capability_policy.py` | Principal, guest caps, allowlist |
 | `calendar_service.py` / `viewing_plan.py` | Google Calendar + geo-clustered viewing plans (MCP / disabled in chat) |
 | `logging_config.py` | Levels, optional file log, run ids, `log_stage` |
+
+### Web app (`web/`)
+
+The Next.js app that will replace Streamlit. Its screens ask only the client in `src/api/client.ts` for homes. That client is either the service below, or made-up samples in `src/sample/` when the app is built with `NEXT_PUBLIC_DATA=sample`. `scripts/build_web_samples.py` writes the samples with the real scoring code. Next.js passes `/api` on to the service and holds no secrets or business rules.
+
+### Web service
+
+| Part | Responsibility |
+|------|----------------|
+| `api/` | FastAPI: sign-in, access, reading searches, queueing runs, live progress. Never runs a search itself |
+| `worker/` | Takes queued runs from Postgres and does them with the same `workflows/` Streamlit uses. Also deletes what has expired |
+| `db/` | Tables, migrations, access, daily limits, and how a search is stored |
+| `service_settings.py` | Settings, and the checks that stop an unsafe start |
+| `admin.py` | `rental-search-admin`: invites, the pause switch, today's use, importing Streamlit's saved preferences |
+
+The browser's types come from the service: `python scripts/export_openapi.py` writes `web/openapi.json`, and `npm run types` turns it into `web/src/api/schema.d.ts`. Run both after changing `api/schemas.py`.
+
+**A search, from button to result**
+
+1. The browser posts the criteria with a key, so a repeated request starts nothing new, and with the version of the search it was looking at. An older version is refused, so one tab cannot overwrite another.
+2. In one transaction the API checks that nothing else runs for this search, reserves today's units and queues the run.
+3. A worker thread claims the run (`FOR UPDATE SKIP LOCKED`) and does all of it. It renews its hold on the run every 15 seconds.
+4. Progress is written as numbered events. The browser follows them over server-sent events, and after a dropped connection asks for those after the last one it saw.
+5. The results and the last event are saved in one transaction.
+
+**A message to the assistant** is a run like any other, with the same agent loop as Streamlit and the CLI. `worker/chat.py` adds what a shared service needs:
+
+- Every search the model makes is checked against the limits first, and a refusal is told to the model.
+- Each turn has at most 12 rounds. The last one must answer.
+- Homes are saved as soon as they are paid for, so stopping or failing later does not lose them.
+- Only the latest homes stay whole in the stored conversation. Earlier copies are cut down.
+- The model is sent less than is stored (`worker/model_messages.py`): only the newest list of homes, without the working of their scores, and with long descriptions cut when there are many homes. Analysing a home reads the whole listing.
+- What the assistant narrowed beyond the form, such as townhouses only, stays when the homes are ranked again. A new search from the form lifts it.
+- What changed is worked out by comparing the criteria before and after, not by asking the model.
+
+**A summary of a home** is asked for after it has been open for a second, and is the one kind of run that does not hold up others for the same search. It is kept with a fingerprint of the listing and the criteria, and written again only when those change. **A route** is one request to Google, answered directly by the API and never stored.
+
+**When it does not go to plan**
+
+- Homes that were paid for are kept, unranked, if a run is stopped or fails after fetching them.
+- A run whose worker died is marked failed after about a minute. It is never repeated automatically, because that could pay twice.
+- A run nobody starts within 2 minutes fails and gives its units back.
+- A message that gets no answer goes back into the input box. It still counts toward the day.
+- Code that changes both locks the search row first, then the run row.
+
+**What is kept, and for how long**
+
+| What | Until |
+|------|-------|
+| Listings, photo links, scores, AI summaries and the conversation | 30 days after they were fetched, or sooner if the source says so. Ranking again does not extend it |
+| Trip times | 24 hours after the search was last used. They are worked out again when it is opened |
+| Routes | Not stored |
+| Criteria, including trip addresses, and the name | Until the search or the account is deleted |
+| Defaults | Until they are cleared or the account is deleted |
+| What was used each day | Kept without a name after the account is deleted |
+| Progress events | 24 hours after the run |
+| Sign-ins | 30 days |
+
+Logs leave out addresses, emails, tokens and listing text. Unexpected errors are logged by type and place, without their message.
 
 ## Design choices
 
@@ -116,9 +182,10 @@ Conversation tool-result messages are the durable source for reconstructing list
 | **OpenRouter or OpenAI** | Chat agent + embeddings for semantic score |
 | **Google Maps** | Geocoding, Distance Matrix / Directions, Places (transit) |
 | **Google Calendar** | Optional slot discovery + events (MCP tools; not in chat agent) |
+| **Postgres** | Web service: people, invites, searches, runs and daily use |
 | **SQLite / JSON** | Signed-in prefs DB vs local/dev JSON prefs |
 
-There is no primary SQL listing database — results live in session memory and conversation tool history.
+For Streamlit and the CLI there is no SQL listing database: results live in session memory and conversation tool history. The web service keeps each search in Postgres as one JSON document.
 
 ## Related
 

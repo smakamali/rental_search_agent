@@ -2,10 +2,13 @@
 
 from unittest.mock import patch
 
+import pytest
+
 from rental_search_agent.models import GeocodedReference, ProximityRule
 from rental_search_agent.preference_apply import (
     APPLY_TOOL_NAME,
     apply_search_preferences,
+    filters_from_sidebar_prefs,
     overlay_structural_on_search_filters,
     pipeline_needed,
     prepare_sidebar_search,
@@ -562,3 +565,66 @@ class TestMakeApplyToolMessages:
         assert msgs[0]["role"] == "assistant"
         assert msgs[0]["tool_calls"][0]["function"]["name"] == APPLY_TOOL_NAME
         assert msgs[1]["role"] == "tool"
+
+
+def test_cities_chosen_in_chat_survive_into_the_next_form_search():
+    saved = fill_empty_stored_from_chat({}, {"location": ["Vancouver, BC", "Burnaby, BC"], "min_bedrooms": 1})
+    assert filters_from_sidebar_prefs(saved)["location"] == ["Burnaby, BC", "Vancouver, BC"]
+
+
+def test_cities_searched_by_the_assistant_are_saved_as_separate_cities(tmp_path, monkeypatch):
+    """Through the real search tool, which is where the cities used to be joined with commas."""
+    from rental_search_agent import client
+    from rental_search_agent.models import RentalSearchResponse
+
+    path = tmp_path / "preferences.json"
+    monkeypatch.setattr(client, "_preferences_file", lambda: path)
+    monkeypatch.setattr(client, "search", lambda _f: RentalSearchResponse(listings=[], total_count=0))
+    client.run_tool(
+        "rental_search",
+        {"filters": {"min_bedrooms": 1, "location": ["Vancouver, BC", "Burnaby, BC"]}},
+    )
+    saved = client._load_preferences_from_file()
+    assert saved["location"] == "Burnaby, BC; Vancouver, BC"
+    assert filters_from_sidebar_prefs(saved)["location"] == ["Burnaby, BC", "Vancouver, BC"]
+
+
+def test_location_of_only_separators_counts_as_empty():
+    blank = {"location": " ; ", "min_bedrooms": "1"}
+    first = prepare_sidebar_search(blank, {}, has_master=False, last_filters=None)
+    assert (first.kind, first.warnings) == ("error", ["Enter a location to search."])
+    later = prepare_sidebar_search(
+        blank,
+        {"location": "Vancouver", "min_bedrooms": "1"},
+        has_master=True,
+        last_filters={"location": "Vancouver", "min_bedrooms": 1},
+    )
+    assert (later.kind, later.warnings) == ("error", ["Enter a location to search."])
+
+
+@pytest.mark.parametrize("kind, fetched", [("dev", ["Burnaby, BC", "Vancouver, BC"]), ("guest", None)])
+def test_assistant_passing_the_saved_city_list_as_text(tmp_path, monkeypatch, kind, fetched):
+    """The model sees "A; B" in its instructions and may hand it to the search tool as is."""
+    from rental_search_agent import client
+    from rental_search_agent.auth_principal import Principal
+    from rental_search_agent.models import RentalSearchResponse
+    from rental_search_agent.session_runtime import clear_runtime, get_searches_used, set_runtime
+
+    calls = []
+
+    def fake_search(filters):
+        calls.append(filters.location_list())
+        return RentalSearchResponse(listings=[], total_count=0)
+
+    monkeypatch.setattr(client, "_preferences_file", lambda: tmp_path / "preferences.json")
+    monkeypatch.setattr(client, "search", fake_search)
+    set_runtime(Principal(kind=kind), prefs_holder={})
+    try:
+        reply = client.run_tool(
+            "rental_search", {"filters": {"min_bedrooms": 1, "location": "Burnaby, BC; Vancouver, BC; "}}
+        )
+        assert calls == ([fetched] if fetched else [])
+        assert ("guest_multi_city_denied" in reply) is (kind == "guest")
+        assert get_searches_used() == 0
+    finally:
+        clear_runtime()

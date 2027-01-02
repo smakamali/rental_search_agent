@@ -1,0 +1,1849 @@
+[
+ {
+  "address": "Woodland Dr at E 8th, Vancouver, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "Corner two-bedroom in a small building, with a west-facing balcony and a new roof. Pets allowed.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 842 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$879,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-1",
+  "latitude": 49.263,
+  "listing_age_display": null,
+  "listing_age_hours": 72.0,
+  "listing_type": "for_sale",
+  "longitude": -123.0715,
+  "lot_size": null,
+  "match_pct": 98,
+  "match_score": 0.975,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": 1,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 879000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 6.8,
+    "duration_min": 20
+   }
+  },
+  "rank": 1,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$879,000",
+     "required": "$1,000,000",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "842 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "20 min",
+     "required": "40 min",
+     "score": 1.0,
+     "source": "Calculated",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": "West",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 1.0,
+    "coverage": 1.0,
+    "direction": 1.0,
+    "proximity": 1.0,
+    "semantic": 0.86,
+    "structural": 1.0
+   },
+   "coverage": 1.0,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "direction",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.1786,
+    "direction": 0.1071,
+    "proximity": 0.2232,
+    "semantic": 0.1786,
+    "structural": 0.3125
+   }
+  },
+  "semantic_score": 0.86,
+  "source": "Sample",
+  "sqft": 842.0,
+  "stories": null,
+  "title": "Woodland Dr at E 8th",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Lougheed Hwy at Madison, Burnaby, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "High-floor home in a newer concrete tower, with a balcony and views toward the city. Pets allowed.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 820 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$799,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (2).",
+    "title": "Parking"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-3",
+  "latitude": 49.2668,
+  "listing_age_display": null,
+  "listing_age_hours": 22.0,
+  "listing_type": "for_sale",
+  "longitude": -123.009,
+  "lot_size": null,
+  "match_pct": 94,
+  "match_score": 0.936,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": 2,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 799000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 10.5,
+    "duration_min": 31
+   }
+  },
+  "rank": 2,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$799,000",
+     "required": "$1,000,000",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "820 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "31 min",
+     "required": "40 min",
+     "score": 1.0,
+     "source": "Calculated",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "2",
+     "required": null,
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "OR",
+     "detail": "Not mentioned in listing description",
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": null,
+     "required": "West",
+     "score": null,
+     "source": null,
+     "status": "unknown",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 1.0,
+    "coverage": 1.0,
+    "direction": null,
+    "proximity": 1.0,
+    "semantic": 0.68,
+    "structural": 1.0
+   },
+   "coverage": 1.0,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.2,
+    "proximity": 0.25,
+    "semantic": 0.2,
+    "structural": 0.35
+   }
+  },
+  "semantic_score": 0.68,
+  "source": "Sample",
+  "sqft": 820.0,
+  "stories": null,
+  "title": "Lougheed Hwy at Madison",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Sussex Ave at Kingsway, Burnaby, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "Renovated suite with a wide, west-facing balcony, one parking stall and a storage locker.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 880 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$815,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-2",
+  "latitude": 49.229,
+  "listing_age_display": null,
+  "listing_age_hours": 120.0,
+  "listing_type": "for_sale",
+  "longitude": -123.001,
+  "lot_size": null,
+  "match_pct": 89,
+  "match_score": 0.8869,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": 1,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 815000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 9.5,
+    "duration_min": 28
+   }
+  },
+  "rank": 3,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$815,000",
+     "required": "$1,000,000",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "880 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "28 min",
+     "required": "40 min",
+     "score": 1.0,
+     "source": "Calculated",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": "West",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 0.6667,
+    "coverage": 0.875,
+    "direction": 1.0,
+    "proximity": 1.0,
+    "semantic": 0.7,
+    "structural": 1.0
+   },
+   "coverage": 0.875,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "direction",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.1786,
+    "direction": 0.1071,
+    "proximity": 0.2232,
+    "semantic": 0.1786,
+    "structural": 0.3125
+   }
+  },
+  "semantic_score": 0.7,
+  "source": "Sample",
+  "sqft": 880.0,
+  "stories": null,
+  "title": "Sussex Ave at Kingsway",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Ash St at W 41st, Vancouver, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": "2 + 1",
+  "brokerage_name": "Sample Brokerage",
+  "description": "Garden-level home with air conditioning and a covered balcony, west-facing.",
+  "has_den": true,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 905 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-5",
+  "latitude": 49.2335,
+  "listing_age_display": null,
+  "listing_age_hours": 150.0,
+  "listing_type": "for_sale",
+  "longitude": -123.12,
+  "lot_size": null,
+  "match_pct": 87,
+  "match_score": 0.8736,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": 1,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 1049000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 6.8,
+    "duration_min": 20
+   }
+  },
+  "rank": 4,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$1,049,000",
+     "required": "$1,000,000",
+     "score": 0.5,
+     "source": "MLS",
+     "status": "partial",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "905 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "20 min",
+     "required": "40 min",
+     "score": 1.0,
+     "source": "Calculated",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": "West",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 0.6667,
+    "coverage": 0.8125,
+    "direction": 1.0,
+    "proximity": 1.0,
+    "semantic": 0.74,
+    "structural": 0.9347
+   },
+   "coverage": 0.8125,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "direction",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.1786,
+    "direction": 0.1071,
+    "proximity": 0.2232,
+    "semantic": 0.1786,
+    "structural": 0.3125
+   }
+  },
+  "semantic_score": 0.74,
+  "source": "Sample",
+  "sqft": 905.0,
+  "stories": null,
+  "title": "Ash St at W 41st",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Triumph St at Nanaimo, Vancouver, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "Compact two-bedroom close to the port, sold with one parking stall. Pet-friendly.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$725,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-6",
+  "latitude": 49.285,
+  "listing_age_display": null,
+  "listing_age_hours": 330.0,
+  "listing_type": "for_sale",
+  "longitude": -123.053,
+  "lot_size": null,
+  "match_pct": 82,
+  "match_score": 0.8182,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": 1,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 725000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 9.5,
+    "duration_min": 28
+   }
+  },
+  "rank": 5,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$725,000",
+     "required": "$1,000,000",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "690 sq ft",
+     "required": "750 sq ft",
+     "score": 0.6,
+     "source": "MLS",
+     "status": "partial",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "28 min",
+     "required": "40 min",
+     "score": 1.0,
+     "source": "Calculated",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "OR",
+     "detail": "Not mentioned in listing description",
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": null,
+     "required": "West",
+     "score": null,
+     "source": null,
+     "status": "unknown",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 0.6667,
+    "coverage": 0.8,
+    "direction": null,
+    "proximity": 1.0,
+    "semantic": 0.58,
+    "structural": 0.9111
+   },
+   "coverage": 0.8,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.2,
+    "proximity": 0.25,
+    "semantic": 0.2,
+    "structural": 0.35
+   }
+  },
+  "semantic_score": 0.58,
+  "source": "Sample",
+  "sqft": 690.0,
+  "stories": null,
+  "title": "Triumph St at Nanaimo",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Quebec St at E 12th, Vancouver, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "Top-floor suite with original floors, tall windows and a small balcony. East-facing. Cats OK.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 795 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$949,000 ≤ $1,000,000",
+    "title": "Within budget"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-4",
+  "latitude": 49.259,
+  "listing_age_display": null,
+  "listing_age_hours": 210.0,
+  "listing_type": "for_sale",
+  "longitude": -123.1025,
+  "lot_size": null,
+  "match_pct": 81,
+  "match_score": 0.8119,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": null,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 949000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 7.1,
+    "duration_min": 21
+   }
+  },
+  "rank": 6,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$949,000",
+     "required": "$1,000,000",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "795 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "21 min",
+     "required": "40 min",
+     "score": 1.0,
+     "source": "Calculated",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": "East",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 0.6667,
+    "coverage": 0.75,
+    "direction": 0.0,
+    "proximity": 1.0,
+    "semantic": 0.88,
+    "structural": 1.0
+   },
+   "coverage": 0.75,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "direction",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.1786,
+    "direction": 0.1071,
+    "proximity": 0.2232,
+    "semantic": 0.1786,
+    "structural": 0.3125
+   }
+  },
+  "semantic_score": 0.88,
+  "source": "Sample",
+  "sqft": 795.0,
+  "stories": null,
+  "title": "Quebec St at E 12th",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Half duplex off Fraser St, Vancouver, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 2.5,
+  "bedrooms": 3,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "Half duplex with a west-facing deck, a garage and a fenced garden. Pets allowed.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "3 bedrooms, 1,380 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "Parking is listed (2).",
+    "title": "Parking"
+   }
+  ],
+  "house_category": "Duplex",
+  "id": "sample-sale-8",
+  "latitude": 49.244,
+  "listing_age_display": null,
+  "listing_age_hours": 60.0,
+  "listing_type": "for_sale",
+  "longitude": -123.0905,
+  "lot_size": "33 x 122 ft",
+  "match_pct": 80,
+  "match_score": 0.8006,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Freehold",
+  "parking_spaces": 2,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 1250000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 11.2,
+    "duration_min": 33
+   }
+  },
+  "rank": 7,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$1,250,000",
+     "required": "$1,000,000",
+     "score": 0.0,
+     "source": "MLS",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "3",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "1,380 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "33 min",
+     "required": "40 min",
+     "score": 1.0,
+     "source": "Calculated",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "2",
+     "required": null,
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": "West",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 0.6667,
+    "coverage": 0.75,
+    "direction": 1.0,
+    "proximity": 1.0,
+    "semantic": 0.8,
+    "structural": 0.6667
+   },
+   "coverage": 0.75,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "direction",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.1786,
+    "direction": 0.1071,
+    "proximity": 0.2232,
+    "semantic": 0.1786,
+    "structural": 0.3125
+   }
+  },
+  "semantic_score": 0.8,
+  "source": "Sample",
+  "sqft": 1380.0,
+  "stories": null,
+  "title": "Half duplex off Fraser St",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Imperial St at MacPherson, Burnaby, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "Well-kept older suite with large rooms, a balcony and a shared garden.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 865 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$689,000 ≤ $1,000,000",
+    "title": "Within budget"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-7",
+  "latitude": 49.222,
+  "listing_age_display": null,
+  "listing_age_hours": 500.0,
+  "listing_type": "for_sale",
+  "longitude": -122.995,
+  "lot_size": null,
+  "match_pct": 66,
+  "match_score": 0.6587,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": null,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 689000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 15.0,
+    "duration_min": 44
+   }
+  },
+  "rank": 8,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$689,000",
+     "required": "$1,000,000",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "865 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "44 min",
+     "required": "40 min",
+     "score": 0.6,
+     "source": "Calculated",
+     "status": "partial",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": "OR",
+     "detail": "Not mentioned in listing description",
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": null,
+     "required": "West",
+     "score": null,
+     "source": null,
+     "status": "unknown",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 0.3333,
+    "coverage": 0.6571,
+    "direction": null,
+    "proximity": 0.6,
+    "semantic": 0.46,
+    "structural": 1.0
+   },
+   "coverage": 0.6571,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.2,
+    "proximity": 0.25,
+    "semantic": 0.2,
+    "structural": 0.35
+   }
+  },
+  "semantic_score": 0.46,
+  "source": "Sample",
+  "sqft": 865.0,
+  "stories": null,
+  "title": "Imperial St at MacPherson",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Hastings St at Gilmore, Burnaby, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": "Second-floor suite above the shops, with a balcony facing south.",
+  "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 812 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$768,000 ≤ $1,000,000",
+    "title": "Within budget"
+   }
+  ],
+  "house_category": "Apartment",
+  "id": "sample-sale-9",
+  "latitude": 49.2812,
+  "listing_age_display": null,
+  "listing_age_hours": 240.0,
+  "listing_type": "for_sale",
+  "longitude": -123.014,
+  "lot_size": null,
+  "match_pct": 50,
+  "match_score": 0.5024,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": 0,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 768000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": {
+    "distance_km": 17.7,
+    "duration_min": 52
+   }
+  },
+  "rank": 9,
+  "score_breakdown": {
+   "checklist": [
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "structural",
+     "id": "budget",
+     "label": "Price",
+     "name": "Price",
+     "observed": "$768,000",
+     "required": "$1,000,000",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "beds",
+     "label": "Bedrooms",
+     "name": "Bedrooms",
+     "observed": "2",
+     "required": "2",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≥",
+     "detail": null,
+     "group": "structural",
+     "id": "sqft",
+     "label": "Size",
+     "name": "Size",
+     "observed": "812 sq ft",
+     "required": "750 sq ft",
+     "score": 1.0,
+     "source": "MLS",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": "≤",
+     "detail": null,
+     "group": "proximity",
+     "id": "proximity:Waterfront Station|transit",
+     "label": "Transit to Waterfront Station",
+     "name": "Transit to Waterfront Station",
+     "observed": "52 min",
+     "required": "40 min",
+     "score": 0.0,
+     "source": "Calculated",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "parking",
+     "label": "Parking",
+     "name": "Parking",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "MLS",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "amenity",
+     "id": "balcony",
+     "label": "Balcony",
+     "name": "Balcony",
+     "observed": "Yes",
+     "required": null,
+     "score": 1.0,
+     "source": "Inferred",
+     "status": "met",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": "Not mentioned in listing description",
+     "group": "amenity",
+     "id": "pets",
+     "label": "Pet-friendly",
+     "name": "Pet-friendly",
+     "observed": "No",
+     "required": null,
+     "score": 0.0,
+     "source": "Inferred",
+     "status": "unmet",
+     "weight": 1.0
+    },
+    {
+     "comparator": null,
+     "detail": null,
+     "group": "direction",
+     "id": "direction",
+     "label": "Facing",
+     "name": "Facing",
+     "observed": "South",
+     "required": null,
+     "score": 0.35,
+     "source": "Inferred",
+     "status": "partial",
+     "weight": 1.0
+    }
+   ],
+   "components": {
+    "amenity": 0.3333,
+    "coverage": 0.5437,
+    "direction": 0.35,
+    "proximity": 0.0,
+    "semantic": 0.52,
+    "structural": 1.0
+   },
+   "coverage": 0.5437,
+   "included": [
+    "structural",
+    "proximity",
+    "amenity",
+    "direction",
+    "semantic"
+   ],
+   "preferred_directions": [
+    "W"
+   ],
+   "weights_used": {
+    "amenity": 0.1786,
+    "direction": 0.1071,
+    "proximity": 0.2232,
+    "semantic": 0.1786,
+    "structural": 0.3125
+   }
+  },
+  "semantic_score": 0.52,
+  "source": "Sample",
+  "sqft": 812.0,
+  "stories": null,
+  "title": "Hastings St at Gilmore",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ },
+ {
+  "address": "Near Burnaby Lake, Burnaby, British Columbia",
+  "agent_name": null,
+  "agent_phone": null,
+  "ammenities": null,
+  "bathrooms": 1.0,
+  "bedrooms": 2,
+  "bedrooms_display": null,
+  "brokerage_name": "Sample Brokerage",
+  "description": null,
+  "has_den": null,
+  "highlights": [],
+  "house_category": "Apartment",
+  "id": "sample-sale-10",
+  "latitude": 49.248,
+  "listing_age_display": null,
+  "listing_age_hours": null,
+  "listing_type": "for_sale",
+  "longitude": -122.96,
+  "lot_size": null,
+  "match_pct": null,
+  "match_score": null,
+  "nearby_ammenities": null,
+  "open_house": null,
+  "ownership_category": "Condominium/Strata",
+  "parking_spaces": null,
+  "parking_type": null,
+  "photo_url": null,
+  "postal_code": null,
+  "price": 835000.0,
+  "price_change_display": null,
+  "price_display": null,
+  "property_category": null,
+  "proximity": {
+   "Waterfront Station|transit": null
+  },
+  "rank": 10,
+  "score_breakdown": null,
+  "semantic_score": null,
+  "source": "Sample",
+  "sqft": 798.0,
+  "stories": null,
+  "title": "Near Burnaby Lake",
+  "url": "https://www.realtor.ca/",
+  "video_url": null
+ }
+]

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Home search: Map and Scorecard</title>
+<meta name="claude:search" content="Clickable mockup of a home search app with two views to switch between. The Map view puts ranked homes on one large map with pins labelled by rank, price or match score. The Scorecard view compares homes in a table. Both views share one colour theme, Graphite. Works for renting and buying, at laptop or phone size. Also a design review page or UI prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;color-scheme:light;background:#e9eaec;color:#191a1c;font:16px/1.45 "Hanken Grotesk","Segoe UI",sans-serif;display:flex;flex-direction:column}
+header{background:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}
+h1{font-size:20px;margin:0;font-weight:800}p{margin:0;flex:1 1 320px;max-width:75ch;font-size:15px}
+.g{display:flex;gap:4px;background:#e9eaec;padding:4px;border-radius:10px}
+button{font:inherit;font-weight:700;border:0;background:none;color:inherit;min-height:44px;padding:0 16px;border-radius:7px;cursor:pointer}
+button[aria-pressed=true]{background:#191a1c;color:#fff}:focus-visible{outline:3px solid #2767d8;outline-offset:2px}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden}
+iframe{border:0;position:absolute;background:#fff;transform-origin:0 0;box-shadow:0 2px 0 #0002,0 14px 40px #0002}
+@media(max-width:600px){header{display:none}}
+</style></head><body>
+<header><h1>Home search mockup</h1><div class="g" id="size" role="group" aria-label="Screen size"><button data-v="laptop">Laptop</button><button data-v="phone">Phone</button></div><p>Switch between Map and Scorecard, and between Rent and Buy, inside the app itself. The homes are made up, the pictures are drawn and the map is simplified.</p></header>
+<main id="stage"><iframe id="f" title="Mockup" src="app.html"></iframe></main>
+<script>
+{
+const q=s=>document.querySelector(s),f=q('#f'),st=q('#stage');let size='laptop';
+function fit(){const w=st.clientWidth,h=st.clientHeight,small=innerWidth<=600;let W,H,k,y=0;
+ if(small){W=w;H=h;k=1}else if(size==='phone'){W=390;H=Math.min(844,Math.max(h-32,600));k=Math.min(1,(h-32)/H);y=16}else{W=Math.max(1280,w-32);k=(w-32)/W;H=Math.min((h-32)/k,900);y=16}
+ f.style.cssText=`width:${W}px;height:${H}px;left:${Math.max(0,(w-W*k)/2)}px;top:${y}px;transform:scale(${k});border-radius:${small?0:size==='phone'?28:10}px`;
+ document.querySelectorAll('#size button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===size))}
+q('#size').onclick=e=>{const v=e.target.dataset.v;if(v){size=v;fit()}};
+new ResizeObserver(fit).observe(st);fit();
+}
+</script></body></html>

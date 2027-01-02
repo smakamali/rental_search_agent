@@ -44,6 +44,38 @@ Includes chat, Search Preferences sidebar, ranked table/map, and Analyze. Guests
 
 Google sign-in: copy [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) to `.streamlit/secrets.toml` and configure a Google OAuth Web client. Optional closed beta: `AUTH_ALLOWLIST_ENABLED` / `AUTH_ALLOWLIST`.
 
+### Web app (in progress)
+
+The app that will replace Streamlit: screens in `web/`, and a service with sign-in and daily limits. It has all that Streamlit has except guest mode, and adds saved searches. It is not hosted yet. Needs Node 24 and Docker.
+
+```bash
+pip install -e ".[dev,web]"
+docker compose -f deploy/compose.yaml up -d --wait   # Postgres, on port 5433
+python scripts/dev_service.py --samples              # made-up homes and assistant, no keys, free
+```
+
+And in another terminal:
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+Open http://localhost:3100 and sign in with any address at `example.com`. With `--real` instead of `--samples`, searches, messages to the assistant, AI summaries and routes use the keys in `.env` and **cost money**. To see only the screens, without the service, use `npm run dev:samples`.
+
+Who may use it, and how much was used today:
+
+```bash
+rental-search-admin invite add someone@example.org   # or a domain: @example.org
+rental-search-admin invite list --requested          # people waiting for an answer
+rental-search-admin pause                            # stop all paid work; resume starts it again
+rental-search-admin usage
+rental-search-admin import-preferences PATH          # bring over the defaults people saved in Streamlit
+```
+
+These read `DATABASE_URL`, `PUBLIC_ORIGIN` and `SESSION_SECRET` from `.env`. See [Configuration](docs/configuration.md#web-service).
+
 ### CLI client
 
 ```bash
@@ -80,6 +112,8 @@ pip install -e ".[dev]"
 pytest
 pytest --cov=rental_search_agent --cov-report=term-missing
 ```
+
+The service's tests need the Postgres above and are skipped without it. In `web/`: `npm run check` (types and lint), `npm test` (unit), `npm run e2e` (screens on sample homes) and `npm run e2e:service` (screens on the real service, with made-up homes). The browser tests use the Chrome you have installed, and the last one needs `python` to be the environment above, or `PYTHON` to name it. None of them costs anything.
 
 ## Backend
 

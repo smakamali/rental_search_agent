@@ -324,6 +324,22 @@ class TestPostSearchPreferencePipeline:
         assert listing_state["display_source"] == "search"
 
 
+def test_the_model_may_be_shown_less_than_the_tools_read():
+    home = sample_listing(id="mls-1", description="Cats welcome.").model_dump()
+    found = {"role": "tool", "tool_call_id": "s-1", "content": json.dumps({"listings": [home]})}
+    search = {"id": "s-1", "type": "function", "function": {"name": "rental_search", "arguments": "{}"}}
+    messages = [*_base_messages(), {"role": "assistant", "content": "", "tool_calls": [search]}, found]
+    client, model = _make_client(
+        _make_tool_call_reply("analyze_listing_preferences", {"listing": {"id": "mls-1"}, "preferences_text": "cats"}),
+        _make_final_reply("Yes."),
+    )
+    with patch("rental_search_agent.client.do_analyze_listing_against_preferences", return_value={}) as analyze:
+        *_, done = run_agent_step_events(client, model, messages, stream=False, shown=lambda sent: sent[:1])
+    assert [len(c.kwargs["messages"]) for c in client.chat.completions.create.call_args_list] == [1, 1]
+    assert analyze.call_args.args[0]["description"] == "Cats welcome."
+    assert done["messages"][:3] == messages
+
+
 # ---------------------------------------------------------------------------
 # Tests: ask_user pauses the loop
 # ---------------------------------------------------------------------------
@@ -358,6 +374,19 @@ class TestRunAgentStepAskUser:
         _, payload, _ = run_agent_step(client, model, messages)
 
         assert payload["tool_call_id"] == "call-ask-123"
+
+    @pytest.mark.parametrize("later", ["summarize_listings", "ask_user"])
+    def test_calls_after_a_question_are_dropped(self, later):
+        """Nobody answers them, and a provider refuses a conversation with an unanswered call."""
+        ask = {"prompt": "Which city?", "choices": ["Vancouver", "Burnaby"]}
+        reply = _make_multi_tool_call_reply(
+            [("summarize_listings", {}, "c-1"), ("ask_user", ask, "c-ask"), (later, ask, "c-later")]
+        )
+        client, model = _make_client(reply)
+        updated, payload, _ = run_agent_step(client, model, [*_base_messages(), {"role": "user", "content": "Homes"}])
+        assert payload["tool_call_id"] == "c-ask"
+        assert [c["id"] for m in updated for c in m.get("tool_calls") or []] == ["c-1", "c-ask"]
+        assert [m["tool_call_id"] for m in updated if m["role"] == "tool"] == ["c-1"]
 
     def test_messages_before_ask_user_are_included(self):
         """Messages returned alongside ask_user payload include the assistant tool_calls message."""

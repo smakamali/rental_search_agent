@@ -5,6 +5,7 @@ import logging
 from typing import List
 
 from rental_search_agent.api_config import get_llm_client_and_model
+from rental_search_agent.logging_config import describe_error
 from rental_search_agent.models import ProximityRule
 
 logger = logging.getLogger(__name__)
@@ -13,9 +14,10 @@ _SYSTEM_PROMPT = (
     "Extract proximity rules from the user text. "
     "Return a JSON object with a single key 'rules' containing an array of objects. "
     "Each object must have exactly these fields: "
-    "  'location' (string: the destination, e.g. 'Downtown Vancouver'; "
-    "    for any transit stop, train station, subway, skytrain, or transit station "
-    "    use exactly the string 'nearest transit station'), "
+    "  'location' (string: the destination as the user names it, with its city if given, "
+    "    e.g. 'Downtown Vancouver' or 'Waterfront Station'. A station or stop with a name of its own "
+    "    keeps that name. Use exactly the string 'nearest transit station' only when no particular one is named, "
+    "    as in 'the skytrain', 'a train station', 'a bus stop' or 'transit'), "
     "  'mode' (string: one of 'drive', 'walk', or 'transit'), "
     "  'max_minutes' (number: the maximum travel time in minutes). "
     "Return only the JSON object with no explanation."
@@ -48,19 +50,19 @@ def parse_proximity_preferences(proximity_text: str) -> List[ProximityRule]:
             temperature=0,
         )
     except Exception as e:
-        logger.error("parse_proximity_preferences: LLM call failed: %s", e)
+        logger.error("parse_proximity_preferences: LLM call failed: %s", describe_error(e))
         raise ValueError(f"Failed to parse proximity preferences: {e}") from e
 
     content = (response.choices[0].message.content or "{}").strip()
     try:
         raw = json.loads(content)
     except json.JSONDecodeError as e:
-        logger.error("parse_proximity_preferences: LLM returned invalid JSON: %r", content)
+        logger.error("parse_proximity_preferences: LLM returned invalid JSON (%d characters)", len(content))
         raise ValueError(f"LLM returned invalid JSON: {e}") from e
 
     rules_raw = raw.get("rules") if isinstance(raw, dict) else raw
     if not isinstance(rules_raw, list):
-        logger.warning("parse_proximity_preferences: unexpected shape %r", raw)
+        logger.warning("parse_proximity_preferences: unexpected shape: %s", type(rules_raw).__name__)
         return []
 
     rules: List[ProximityRule] = []
@@ -73,7 +75,7 @@ def parse_proximity_preferences(proximity_text: str) -> List[ProximityRule]:
                 seen.add(key)
                 rules.append(rule)
         except Exception as e:
-            logger.warning("parse_proximity_preferences: skipping invalid rule %r: %s", item, e)
+            logger.warning("parse_proximity_preferences: skipping invalid rule: %s", describe_error(e))
 
-    logger.debug("parse_proximity_preferences: extracted %d rule(s) from %r", len(rules), proximity_text)
+    logger.debug("parse_proximity_preferences: extracted %d rule(s)", len(rules))
     return rules

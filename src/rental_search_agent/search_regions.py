@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
 
 logger = logging.getLogger(__name__)
+
+# Separates cities in a saved location, e.g. "Burnaby, BC; Vancouver, BC".
+LOCATION_SEPARATOR = ";"
 
 
 @dataclass(frozen=True)
@@ -444,12 +447,46 @@ def canonicalize_search_locations(locations: Sequence[str]) -> list[str]:
     return out
 
 
-def resolve_search_location_input(text: str) -> str | list[str]:
-    """Resolve a sidebar location: known metro → all search_locations, else a city string.
+def _unique_names(names: Iterable[str]) -> list[str]:
+    """Stripped, without blanks or repeats (ignoring case); the first spelling wins."""
+    first: dict[str, str] = {}
+    for name in names:
+        text = str(name or "").strip()
+        if text:
+            first.setdefault(text.lower(), text)
+    return list(first.values())
 
-    Bare city names are not expanded. The typed string is stored as-is; call this only
-    when building rental_search filters. Returns "" when the input is blank.
+
+def format_search_locations(cities: Iterable[str]) -> str:
+    """Several cities as one saved location. ``resolve_search_location_input`` reads it back.
+
+    City labels contain commas but never semicolons. Sorted, so that the same cities in
+    another order do not look like a changed search and trigger a paid fetch.
     """
+    return f"{LOCATION_SEPARATOR} ".join(sorted(_unique_names(cities), key=str.lower))
+
+
+def resolve_search_location_input(text: str) -> str | list[str]:
+    """Resolve a saved location: known metro → all search_locations, else a city string.
+
+    Several places may be given, separated by ";". Each is resolved on its own, and
+    repeats are dropped. Bare city names are not expanded. The typed string is stored
+    as-is; call this only when building rental_search filters. Returns "" when the input
+    is blank, and a list only for more than one city.
+    """
+    if LOCATION_SEPARATOR not in (text or ""):
+        return _resolve_one_location(text)
+    cities: list[str] = []
+    for part in text.split(LOCATION_SEPARATOR):
+        resolved = _resolve_one_location(part)
+        cities.extend(resolved if isinstance(resolved, list) else [resolved])
+    cities = _unique_names(cities)
+    if len(cities) > 1:
+        return cities
+    return cities[0] if cities else ""
+
+
+def _resolve_one_location(text: str) -> str | list[str]:
     stripped = (text or "").strip()
     if not stripped:
         logger.debug("resolve_search_location_input: blank")

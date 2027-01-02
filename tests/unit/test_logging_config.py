@@ -125,7 +125,9 @@ class TestLogStage:
         ]
         assert error_records
         assert all(r.levelno == logging.WARNING for r in error_records)
-        assert all(r.exc_info is not None for r in error_records)
+        # Where it failed, and not what the error said: that can repeat what someone typed.
+        assert all("RuntimeError" in r.getMessage() and "boom" not in r.getMessage() for r in error_records)
+        assert all(r.exc_info is None for r in error_records)
         assert any("elapsed_ms=" in r.getMessage() for r in error_records)
         assert not any("stage end name=failing" in m for m in messages)
 

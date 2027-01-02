@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* Graphite: the only theme. The default palette is removed so no other colour can slip in. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #17191c;
+  --color-ink-hover: #3a3e44;
+  --color-soft: #5d6268;
+  --color-line: #e0e2e5;
+  --color-control: #85898f;
+  --color-hover: #eff2f7;
+  --color-accent: #1f55d6;
+  --color-met: #1a7048;
+  --color-unmet: #b3263a;
+  --color-sea: #dfe5ea;
+  --color-land: #f8f8f8;
+  --color-park: #e6ece4;
+
+  --font-sans: "Figtree Variable", "Segoe UI", sans-serif;
+
+  --radius-*: initial;
+  --radius-panel: 16px;
+  --radius-photo: 14px;
+  --radius-control: 10px;
+  --radius-small: 6px;
+
+  /* Nothing under 13 px. */
+  --text-*: initial;
+  --text-note: 0.8125rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.35;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lead: 1.125rem;
+  --text-lead--line-height: 1.35;
+  --text-price: 1.5rem;
+  --text-price--line-height: 1.15;
+  --text-display: 2.75rem;
+  --text-display--line-height: 1.08;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.1;
+
+  --breakpoint-*: initial;
+  --breakpoint-laptop: 760px;
+  --breakpoint-wide: 1180px;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
+  html {
+    color-scheme: light;
+  }
+  body {
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  button,
+  select,
+  [role="radio"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0s !important;
+      transition-duration: 0s !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-control) transparent;
+}

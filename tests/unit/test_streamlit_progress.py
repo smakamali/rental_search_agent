@@ -34,6 +34,8 @@ class TestCenterPanelProgress:
         assert search_workflow_pending({"_pending_pref_search": {"spinner": "x"}}) is True
         assert search_workflow_pending({"pending_chat_prompt": "hi"}) is True
         assert search_workflow_pending({"_pending_agent_step": True}) is True
+        # A message that waits behind a question does not run yet.
+        assert search_workflow_pending({"pending_chat_prompt": "hi", "pending_ask": {}}) is False
 
 
 class TestSharedComponent:
@@ -42,7 +44,7 @@ class TestSharedComponent:
         chat_src = inspect.getsource(_run_agent_step_with_ui)
         execute_src = inspect.getsource(_execute_preference_search)
         assert "progress" in sidebar_src
-        assert STAGE_PREPARE in sidebar_src or "STAGE_PREPARE" in sidebar_src
+        assert "run_preference_search" in sidebar_src
         assert "bound_progress_callback" in chat_src
         assert "run_agent_step_events" in chat_src
         assert "_pending_pref_search" in execute_src
@@ -81,7 +83,7 @@ class TestSharedComponent:
         assert "rsa_search_progress_slot" in main_src
         assert "st.empty()" in main_src
         assert main_src.index("rsa_search_progress_slot") < main_src.index(
-            "if pending_pref or chat_work_pending"
+            "(pending_pref or chat_work_pending)"
         )
         assert "st.rerun()" in main_src
         assert "style:only-child" not in chrome_src
@@ -102,7 +104,7 @@ class TestSharedComponent:
         assert "background: #0e1117" in chat_src
         assert "isolation: isolate" in chat_src
         panel_src = inspect.getsource(_render_chat_panel)
-        assert panel_src.index("chat_send_form") < panel_src.index("_run_user_prompt")
+        assert panel_src.index("chat_send_form") < panel_src.index("live_slot, busy=busy")
         assert "in_progress=bool(chat_work_pending" not in main_src
         assert 'panel_kind == "progress"' not in main_src
 

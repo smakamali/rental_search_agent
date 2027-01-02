@@ -1,0 +1,21 @@
+# Postgres for local use and tests. Port 5433 leaves 5432 to any other database on this computer.
+# Start: docker compose -f deploy/compose.yaml up -d --wait
+name: rental-search
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: homes
+      POSTGRES_PASSWORD: homes
+      POSTGRES_DB: homes
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - homes-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homes"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  homes-data:

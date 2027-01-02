@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from rental_search_agent.api_config import get_llm_client_and_model
+from rental_search_agent.logging_config import describe_error
 
 logger = logging.getLogger(__name__)
 
@@ -62,5 +63,5 @@ def summarize_conversation_for_preferences(messages: list[dict[str, Any]]) -> st
         content = (response.choices[0].message.content or "").strip()
         return content
     except Exception as e:
-        logger.warning("Chat summary failed: %s", e, exc_info=True)
+        logger.warning("Chat summary failed: %s", describe_error(e))
         return ""

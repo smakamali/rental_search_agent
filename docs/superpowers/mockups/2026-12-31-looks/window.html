@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Window look</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--font:Figtree,"Segoe UI",sans-serif;--bg:#fff;--ink:#35122b;--soft:#75596c;--line:#e2d3dd;--field:#fff;--panel:#fff;--act:#35122b;--act2:#552146;--on-act:#fff;--on:#35122b;--on-on:#fff;--focus:#d6457f;--r:22px;--br:5px;--br2:18px;
+--sea:#d9e4f4;--land:#faf5f8;--park:#dcead9;--road:#eadfe7;--rail:#c0a7b8;--place:#75596c;--route:#d6457f;--pin:#35122b;--on-pin:#fff;--hot:#d6457f;--on-hot:#fff;
+--yes:#1c7a4f;--no:#b52a4a;--track:#f0e6ec;--fill:#d6457f;--you:#f7dfea;--on-you:#35122b;--note:#f7dfea}
+.logo,h1,.cap h2,.d-body h2,.c-head h2,.none h2{font-family:"Young Serif",Georgia,serif;font-weight:400}
+.logo{font-size:23px}.fields label{color:var(--soft)}
+#work{grid-template-columns:1fr 400px;gap:20px;padding:0 24px 20px}
+#results{display:flex;flex-direction:column;overflow:hidden;gap:12px}
+.bar h1{font-size:24px}
+.feat{flex:1;min-height:0;position:relative;border-radius:22px;overflow:hidden}
+.feat>.art{position:absolute;inset:0}
+.cap{position:absolute;left:0;bottom:0;background:#fff;padding:20px 28px 16px 0;border-top-right-radius:22px;max-width:78%;display:grid;gap:4px}
+.cap h2{font-size:36px;line-height:1.08}.cap p{font-size:17px}
+.cap .row{display:flex;gap:14px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.cap .price{font-size:24px;font-weight:800}
+.why{display:flex;gap:6px 16px;flex-wrap:wrap;font-weight:600;font-size:15px}.why span{display:flex;gap:4px;align-items:center}
+.score{position:absolute;right:18px;top:18px;background:#fff;border-radius:22px;padding:8px 16px;font-weight:800}
+.film{display:flex;gap:12px;overflow-x:auto;flex:none;padding:6px 6px 8px;scrollbar-width:thin}
+.film button{flex:0 0 158px}
+.film .ph{display:block;height:88px;border-radius:14px;overflow:hidden}
+.film [aria-pressed=true] .ph{box-shadow:0 0 0 2px #fff,0 0 0 5px #d6457f}
+.film b{display:block;margin-top:8px;font-size:16px}.film span span{display:block}.film small{font-size:14px;color:var(--soft);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#map{border-radius:22px}
+#detail,#chat{border-radius:22px 0 0 22px;box-shadow:-12px 0 40px #35122b26;border:0}
+.swipe{display:none}
+@media(max-width:759px){
+ #work{padding:0}#results{overflow:auto;display:block;padding:6px 16px 24px}.feat,.film{display:none}.bar{margin-bottom:10px}
+ .swipe{display:grid;gap:30px}.swipe button{display:block;width:100%}.swipe .ph{display:block;height:min(58vw,300px);border-radius:22px;overflow:hidden;position:relative}
+ .swipe h2{font:400 25px/1.1 "Young Serif",Georgia,serif;margin:12px 0 4px}.swipe .price{font-size:19px;font-weight:800}
+ .swipe .why{margin-top:8px}#map,#detail,#chat{border-radius:0}.score{right:12px;top:12px}}
+</style></head><body>
+<script src="shared.js"></script><script>
+const why=h=>`<span class="why"><span>${mark('yes')}${total(h)} min to work</span><span>${mark(h.balcony)}${h.balcony==='yes'?'Balcony':'No balcony'}</span><span>${mark(h.pets)}${h.pets==='yes'?'Pets allowed':h.pets==='no'?'No pets':'Pets not stated'}</span></span>`;
+window.LOOK={logo:'Home search',feature:true,list:a=>{const f=a.find(h=>h.id===S.feat)||a[0];return `<article class="feat">${art(f)}<span class="score">${f.score}% match</span><div class="cap"><h2>${f.name}</h2><p class="muted">${f.area}. ${f.bd} bedrooms, ${f.ba} bath, ${f.sq} sq ft</p>${why(f)}<div class="row"><span class="price">${money(f.price)}</span><button class="main" data-act="open" data-id="${f.id}">See details</button></div></div></article>
+<div class="film">${a.map(h=>`<button data-home="${h.id}" data-act="feat" data-id="${h.id}" aria-pressed="${h===f}"><span class="ph">${art(h)}</span><span><b>${h.id}. ${money(h.price)}</b><small>${h.area}</small></span></button>`).join('')}</div>
+<div class="swipe">${a.map(h=>`<button data-act="open" data-id="${h.id}"><span class="ph">${art(h)}<span class="score">${h.score}% match</span></span><h2>${h.id}. ${h.name}</h2><span class="price">${money(h.price)}</span> <span class="muted">${h.bd} bed, ${h.ba} bath, ${h.sq} sq ft</span>${why(h)}</button>`).join('')}</div>`;}};
+start();
+</script></body></html>
