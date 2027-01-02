@@ -291,6 +291,8 @@ export interface components {
         Health: {
             /** Dev Sign In */
             dev_sign_in: boolean;
+            /** Google Sign In */
+            google_sign_in: boolean;
         };
         /**
          * Home

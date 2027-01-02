@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from rental_search_agent.db.models import AuthSession, Base, Run, RunEvent, Search, UsageEvent, User
-from tests.service.conftest import checked_test_url
+from tests.fixtures.databases import checked_test_url
 
 
 def _user(sessions) -> tuple:

@@ -6,41 +6,20 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
 
 from rental_search_agent.api.app import create_app
 from rental_search_agent.db.engine import make_engine, make_sessions, migrate
 from rental_search_agent.db.models import Base, Invite
 from rental_search_agent.service_settings import ServiceSettings
+from tests.fixtures.databases import checked_test_url, create_if_missing
 
 DEFAULT_URL = "postgresql+psycopg://homes:homes@localhost:5433/homes_test"
 START = "Start Postgres: docker compose -f deploy/compose.yaml up -d --wait"
 
 
-def checked_test_url(raw: str) -> str:
-    """Every table is emptied, so never touch a database that is not for tests."""
-    name = make_url(raw).database or ""
-    if not name.endswith("_test"):
-        raise RuntimeError(f"Tests only use a database whose name ends in _test, not {name!r}.")
-    return raw
-
-
 TEST_URL = checked_test_url(os.environ.get("TEST_DATABASE_URL") or DEFAULT_URL)
-
-
-def _create_if_missing(raw: str) -> None:
-    url = make_url(raw)
-    admin = create_engine(
-        url.set(database="postgres"), isolation_level="AUTOCOMMIT", connect_args={"connect_timeout": 3}
-    )
-    try:
-        with admin.connect() as c:
-            if not c.scalar(text("select 1 from pg_database where datname = :n"), {"n": url.database}):
-                c.execute(text(f'create database "{url.database}"'))
-    finally:
-        admin.dispose()
 
 
 @pytest.fixture(scope="session")
@@ -59,7 +38,7 @@ def settings() -> ServiceSettings:
 @pytest.fixture(scope="session")
 def _migrated(settings):
     try:
-        _create_if_missing(TEST_URL)
+        create_if_missing(TEST_URL)
     except OperationalError:
         if os.environ.get("CI"):
             raise

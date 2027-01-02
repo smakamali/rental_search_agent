@@ -79,7 +79,10 @@ def health(db: Db, settings: Settings) -> Health:
         db.execute(text("select 1"))
     except SQLAlchemyError as e:
         raise ProblemError(503, "unavailable") from e
-    return Health(dev_sign_in=settings.dev_sign_in)
+    return Health(
+        dev_sign_in=settings.dev_sign_in,
+        google_sign_in=bool(settings.google_client_id and settings.google_client_secret),
+    )
 
 
 class OnlyOurOrigin:

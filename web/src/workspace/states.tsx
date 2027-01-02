@@ -11,10 +11,10 @@ function Message({ title, children }: { title: string; children?: React.ReactNod
   );
 }
 
-export const Loading = () => (
+export const Loading = ({ children = "Opening your search" }: { children?: React.ReactNode }) => (
   <main className="grid h-dvh place-content-center">
     <p role="status" className="text-soft">
-      Opening your search
+      {children}
     </p>
   </main>
 );

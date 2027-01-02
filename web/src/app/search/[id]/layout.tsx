@@ -8,6 +8,9 @@ import { Workspace } from "@/workspace/workspace";
 // The workspace puts the search itself in the title once it has it.
 export const metadata: Metadata = { title: "Your search" };
 
+/** Nothing to check before the sign-in gate opens, which happens in the browser. */
+export const instant = false;
+
 export default function SearchLayout({ children, params }: LayoutProps<"/search/[id]">) {
   return (
     <Suspense fallback={<Loading />}>

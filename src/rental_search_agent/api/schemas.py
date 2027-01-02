@@ -24,6 +24,7 @@ class Problem(BaseModel):
 
 class Health(BaseModel):
     dev_sign_in: bool
+    google_sign_in: bool
 
 
 class AccessAnswer(BaseModel):

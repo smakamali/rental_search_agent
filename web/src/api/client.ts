@@ -51,9 +51,6 @@ export interface SearchClient {
   regions(): Promise<Region[]>;
 }
 
-/** Made-up homes in place of the service, chosen when the app is built. */
-export const SAMPLES = process.env.NEXT_PUBLIC_DATA === "sample";
-
 export const SearchClientContext = createContext<SearchClient | null>(null);
 
 export function useSearchClient(): SearchClient {

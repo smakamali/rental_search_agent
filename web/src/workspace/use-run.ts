@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Action, type Failure, type RunEvent, type Stage, useSearchClient } from "@/api/client";
 import type { Criteria, SearchView } from "@/api/types";
+import { ME } from "@/app/queries";
 import { countLabel } from "@/lib/format";
 
 interface Run {
@@ -44,6 +45,7 @@ export function useRun(view: SearchView, current: boolean) {
           else if (event.type === "stage") setRun((now) => ({ ...now, stage: event.stage, reconnecting: false }));
           else if (event.type === "reconnecting") setRun((now) => ({ ...now, reconnecting: true }));
           else {
+            if (event.type === "failed" && event.failure.code === "signed_out") void queries.invalidateQueries({ queryKey: ME });
             if (event.view) queries.setQueryData(["search", event.view.id], event.view);
             end = event.type === "failed" ? { failure: event.failure } : { news: countLabel(event.view.homes?.length ?? 0, event.view.criteria.listing_type) };
           }

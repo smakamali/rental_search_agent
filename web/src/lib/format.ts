@@ -23,6 +23,11 @@ export const priceWord = (type: ListingType) => (type === "for_rent" ? "Rent" : 
 export const countLabel = (n: number, type: ListingType) =>
   `${plural(n, "home")} for ${type === "for_rent" ? "rent" : "sale"}`;
 
+export const homesLabel = (n: number) => plural(n, "home");
+
+const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium" });
+export const dateLabel = (moment: string) => day.format(new Date(moment));
+
 export function addressParts(home: Home): { street: string; locality: string } {
   const [street, ...rest] = home.address.split(",").map((part) => part.trim());
   return { street: street || "Address not given", locality: rest.filter(Boolean).join(", ") };

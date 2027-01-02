@@ -9,6 +9,7 @@ export type Region = Schemas["Region"];
 export type Trip = Schemas["Trip"];
 export type ChecklistItem = Schemas["ChecklistItem"];
 export type Me = Schemas["Me"];
+export type Health = Schemas["Health"];
 export type Problem = Schemas["Problem"];
 
 export type ListingType = Criteria["listing_type"];

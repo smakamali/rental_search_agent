@@ -260,10 +260,15 @@
           "dev_sign_in": {
             "title": "Dev Sign In",
             "type": "boolean"
+          },
+          "google_sign_in": {
+            "title": "Google Sign In",
+            "type": "boolean"
           }
         },
         "required": [
-          "dev_sign_in"
+          "dev_sign_in",
+          "google_sign_in"
         ],
         "title": "Health",
         "type": "object"

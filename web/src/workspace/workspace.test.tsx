@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type SearchClient, SearchClientContext } from "@/api/client";
 import type { SearchView } from "@/api/types";
+import { ann, stubService } from "@/testing/service";
 import { aView } from "@/testing/view";
 import { Workspace } from "./workspace";
 
@@ -26,8 +27,14 @@ function open() {
   return { show: (view: SearchView) => queries.setQueryData(["search", "s1"], view) };
 }
 
-beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  stubService({ "GET /api/me": [200, ann] });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const budget = () => screen.findByRole("textbox", { name: /^Rent up to/ });
 

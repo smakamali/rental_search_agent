@@ -13,9 +13,9 @@ const nextConfig: NextConfig = {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
     },
   },
-  // The landing page comes later; until then the app starts at the searches.
+  // There is nobody to sign in with sample homes.
   async redirects() {
-    return [{ source: "/", destination: "/search", permanent: false }];
+    return !SAMPLES ? [] : [{ source: "/", destination: "/search", permanent: false }];
   },
   // The service answers under our own address, so its cookies need no other rules.
   async rewrites() {

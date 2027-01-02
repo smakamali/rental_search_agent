@@ -227,11 +227,13 @@ def test_local_sign_in_exists_only_when_turned_on(settings, engine):
     app = create_app(replace(settings, dev_sign_in=False), engine)
     client = TestClient(app, headers={"Origin": settings.public_origin})
     assert client.post("/api/auth/dev", json={"email": "a@x.com"}).status_code == 404
-    assert client.get("/api/health").json() == {"dev_sign_in": False}
+    assert client.get("/api/health").json() == {"dev_sign_in": False, "google_sign_in": False}
 
 
-def test_health(app):
-    assert TestClient(app).get("/api/health").json() == {"dev_sign_in": True}
+@pytest.mark.parametrize("secret, google", [("", False), ("secret", True)])
+def test_health_says_how_to_sign_in(settings, engine, secret, google):
+    app = create_app(replace(settings, google_client_id="id", google_client_secret=secret), engine)
+    assert TestClient(app).get("/api/health").json() == {"dev_sign_in": True, "google_sign_in": google}
 
 
 def test_health_without_a_database(settings):
