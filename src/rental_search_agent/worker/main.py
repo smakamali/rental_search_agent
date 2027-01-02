@@ -9,6 +9,7 @@ import socket
 import sys
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -17,13 +18,16 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from rental_search_agent.db.runs import claim, recover, renew
 from rental_search_agent.logging_config import describe_error
+from rental_search_agent.proximity import clear_travel_cache
 from rental_search_agent.service_settings import ServiceSettings, StartupError, check_startup
+from rental_search_agent.worker.cleanup import clean_up
 from rental_search_agent.worker.runner import execute
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 0.5
 BEAT_SECONDS = 15
+CLEAN_SECONDS = 3600
 STOP_SECONDS = 300
 
 
@@ -53,7 +57,8 @@ class Worker:
             thread = threading.Thread(target=self._work, name=f"run-{i + 1}", daemon=True)
             self._threads.append(thread)
             thread.start()
-        threading.Thread(target=self._beat, name="beat", daemon=True).start()
+        for job, every in ((self._beat, BEAT_SECONDS), (self._clean, CLEAN_SECONDS)):
+            threading.Thread(target=self._repeat, args=(job, every), name=job.__name__.strip("_"), daemon=True).start()
 
     def stop(self, timeout: float) -> bool:
         """Take nothing more and wait for what is being done. True when all of it ended."""
@@ -75,18 +80,27 @@ class Worker:
             if wait:
                 self._stopping.wait(wait)
 
-    def _beat(self) -> None:
-        """Keeps the lease on our runs, and gives up on runs whose worker stopped doing so."""
+    def _repeat(self, job: Callable[[], None], every: float) -> None:
         while not self._finished.is_set():
             try:
-                now = datetime.now(timezone.utc)
-                with self.sessions.begin() as db:
-                    renew(db, self.name, now)
-                with self.sessions.begin() as db:
-                    recover(db, now)
+                job()
             except Exception as error:
-                logger.error("Heartbeat will try again: %s", describe_error(error))
-            self._finished.wait(BEAT_SECONDS)
+                logger.error("%s will try again: %s", threading.current_thread().name, describe_error(error))
+            self._finished.wait(every)
+
+    def _beat(self) -> None:
+        """Keep the lease on our runs, and give up on runs whose worker stopped doing so."""
+        now = datetime.now(timezone.utc)
+        with self.sessions.begin() as db:
+            renew(db, self.name, now)
+        with self.sessions.begin() as db:
+            recover(db, now)
+
+    def _clean(self) -> None:
+        clear_travel_cache()
+        done = clean_up(self.sessions, datetime.now(timezone.utc))
+        if any(done.values()):
+            logger.info("Cleaned up %s", done)
 
 
 def main() -> int:

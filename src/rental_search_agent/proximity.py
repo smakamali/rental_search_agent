@@ -25,6 +25,12 @@ _ROUND = 4  # round coords to 4 decimals for cache key (~11m precision)
 _MATRIX_BATCH_SIZE = 25  # Distance Matrix API limit per request
 
 
+def clear_travel_cache() -> None:
+    """Forget travel times and stations. They are not ours to keep for long."""
+    _DIRECTIONS_CACHE.clear()
+    _PLACES_CACHE.clear()
+
+
 def _get_api_key() -> str:
     key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
     if not key:
