@@ -108,7 +108,7 @@ def test_the_active_run_is_named(client_for, saved, sessions, kind):
         run = Run(user_id=user_id, search_id=search_id, kind=kind, status="running", idempotency_key="2", criteria=CRITERIA)
         db.add(run)
     view = client_for("a@x.com").get(f"/api/searches/{search_id}").json()
-    assert view["active_run"] == {"id": str(run.id), "action": kind}
+    assert view["active_run"] == {"id": str(run.id), "action": kind, "message": None}
 
 
 def test_new_search_reuses_an_empty_one(client_for, sessions):

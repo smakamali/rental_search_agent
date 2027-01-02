@@ -25,7 +25,8 @@
           "action": {
             "enum": [
               "search",
-              "rerank"
+              "rerank",
+              "chat"
             ],
             "title": "Action",
             "type": "string"
@@ -34,13 +35,84 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was sent to the assistant.",
+            "title": "Message"
           }
         },
         "required": [
           "id",
-          "action"
+          "action",
+          "message"
         ],
         "title": "ActiveRun",
+        "type": "object"
+      },
+      "ChatItem": {
+        "description": "One thing in the conversation. A note says what the assistant changed in the search.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while a question waits.",
+            "title": "Answer"
+          },
+          "choices": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "user",
+              "assistant",
+              "question",
+              "note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "multiple": {
+            "default": false,
+            "title": "Multiple",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "ChatItem",
         "type": "object"
       },
       "ChecklistItem": {
@@ -577,6 +649,59 @@
         "title": "Me",
         "type": "object"
       },
+      "Message": {
+        "description": "Something for the assistant: words, or what was chosen from its question.",
+        "properties": {
+          "base_version": {
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The question this answers.",
+            "title": "Question Id"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "base_version"
+        ],
+        "title": "Message",
+        "type": "object"
+      },
       "NewRun": {
         "properties": {
           "run_id": {
@@ -1016,6 +1141,13 @@
             "title": "Can Rerank",
             "type": "boolean"
           },
+          "conversation": {
+            "items": {
+              "$ref": "#/components/schemas/ChatItem"
+            },
+            "title": "Conversation",
+            "type": "array"
+          },
           "criteria": {
             "$ref": "#/components/schemas/Criteria",
             "description": "What the homes were searched with."
@@ -1052,6 +1184,14 @@
             "title": "Id",
             "type": "string"
           },
+          "narrowed": {
+            "description": "What the assistant narrowed the homes by that the criteria do not say.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Narrowed",
+            "type": "array"
+          },
           "needs": {
             "anyOf": [
               {
@@ -1067,6 +1207,31 @@
             ],
             "description": "Why the homes should be ranked again.",
             "title": "Needs"
+          },
+          "searched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When these homes were fetched.",
+            "title": "Searched At"
+          },
+          "unsent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A message that got no answer, to put back in the input.",
+            "title": "Unsent"
           },
           "version": {
             "title": "Version",
@@ -1091,7 +1256,11 @@
           "needs",
           "can_rerank",
           "expired",
-          "active_run"
+          "active_run",
+          "searched_at",
+          "narrowed",
+          "conversation",
+          "unsent"
         ],
         "title": "SearchView",
         "type": "object"
@@ -1498,6 +1667,67 @@
           }
         },
         "summary": "Get Search"
+      }
+    },
+    "/api/searches/{search_id}/messages": {
+      "post": {
+        "description": "Queue a message for the assistant. Its answer comes as the events of the run.",
+        "operationId": "send_message_api_searches__search_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Send Message"
       }
     },
     "/api/searches/{search_id}/runs": {

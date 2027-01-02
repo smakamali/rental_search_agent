@@ -27,6 +27,9 @@ class ScriptedModel:
         self.calls: list[dict] = []
         self.chat = Obj(completions=Obj(create=self._create))
 
+    def with_options(self, **_options: Any) -> ScriptedModel:
+        return self
+
     def _create(self, **sent: Any):
         self.calls.append(sent)
         said = self.answer(sent) if self.answer else self.rounds.pop(0)

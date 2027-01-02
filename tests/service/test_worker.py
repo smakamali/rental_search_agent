@@ -379,7 +379,7 @@ def test_a_run_whose_end_could_not_be_written_is_given_up(ann, worker, sessions)
     """The worker is alive, so its name alone must not keep an abandoned run going."""
     run_id = ann.run().json()["run_id"]
     lost = OperationalError("", {}, Exception("connection"))
-    with patch("rental_search_agent.worker.runner.finish", side_effect=lost), pytest.raises(OperationalError):
+    with patch("rental_search_agent.db.runs._end", side_effect=lost), pytest.raises(OperationalError):
         worker.run_one()
     with sessions.begin() as db:
         db.execute(update(Run).values(lease_until=datetime.now(timezone.utc) - timedelta(seconds=1)))

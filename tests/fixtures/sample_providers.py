@@ -92,6 +92,8 @@ def sample_providers(delay: float = 0):
         patch(pkg + "adapter.get_search_backend", return_value=backend),
         patch(pkg + "preference_apply.parse_proximity_preferences", side_effect=parse_trips),
         patch(pkg + "preference_apply.geocode_proximity_references", side_effect=find_places),
+        patch(pkg + "client.do_parse_proximity_preferences", side_effect=parse_trips),
+        patch(pkg + "client.do_geocode_proximity_references", side_effect=find_places),
         patch(
             pkg + "proximity._get_distance_matrix_batch",
             side_effect=lambda origins, places, mode: [[_trip(o, p, mode) for p in places] for o in origins],

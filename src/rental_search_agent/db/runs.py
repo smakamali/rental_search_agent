@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from rental_search_agent.api.views import criteria_to_prefs
+from rental_search_agent.api.views import criteria_to_prefs, no_criteria
 from rental_search_agent.db.limits import is_paused, refund, reserve
 from rental_search_agent.db.models import ACTIVE, Run, RunEvent, Search
 from rental_search_agent.db.searches import NotFound, active_run, open_search
@@ -62,28 +62,68 @@ def start_run(
     now: datetime,
 ) -> Run:
     """Queue a run and count what it will use, or change nothing. The caller commits."""
+    search, repeated = _ready(db, user_id, search_id, key, base_version, now)
+    if repeated:
+        return repeated
+    planned, units = _plan(search, criteria)
+    if planned != action:
+        raise Stale
+    run = Run(search_id=search_id, user_id=user_id, kind=action, idempotency_key=key, criteria=criteria.model_dump())
+    return _queue(db, settings, run, "city_search" if action == "search" else "ranking", units, now)
+
+
+def start_chat(
+    db: Session,
+    *,
+    settings: ServiceSettings,
+    user_id: UUID,
+    search_id: UUID,
+    key: str,
+    message: dict[str, Any],
+    base_version: int,
+    now: datetime,
+) -> Run:
+    """Queue a message for the assistant. ``message`` has ``text`` or ``selected``, and maybe ``question_id``."""
+    search, repeated = _ready(db, user_id, search_id, key, base_version, now)
+    if repeated:
+        return repeated
+    question = state_from_json(search.state).pending_ask or {}
+    if message.get("question_id") != question.get("tool_call_id"):
+        raise Stale
+    chosen = message.get("selected") or []
+    if not set(chosen) <= set(question.get("choices") or []) or (len(chosen) > 1 and not question["allow_multiple"]):
+        raise NotReady
+    criteria = search.criteria or no_criteria().model_dump()
+    run = Run(
+        search_id=search_id, user_id=user_id, kind="chat", idempotency_key=key, criteria=criteria, request=message
+    )
+    return _queue(db, settings, run, "chat_message", 1, now)
+
+
+def _ready(
+    db: Session, user_id: UUID, search_id: UUID, key: str, base_version: int, now: datetime
+) -> tuple[Search, Run | None]:
+    """The search, held, if a run may start, and the run that was started with this key before."""
     search = open_search(db, user_id, search_id, now)  # held, so clicks are handled one by one
     repeated = db.scalar(select(Run).where(Run.user_id == user_id, Run.idempotency_key == key))
     if repeated:
         if repeated.search_id != search_id:
             raise Stale
-        return repeated
+        return search, repeated
     if is_paused(db):
         raise Paused
     if active := active_run(db, search_id):
         raise Busy(active.id)
     if base_version != search.version:
         raise Stale
-    planned, units = _plan(search, criteria)
-    if planned != action:
-        raise Stale
-    run = Run(
-        search_id=search_id, user_id=user_id, kind=action, idempotency_key=key, criteria=criteria.model_dump(), created_at=now
-    )
+    return search, None
+
+
+def _queue(db: Session, settings: ServiceSettings, run: Run, kind: str, units: int, now: datetime) -> Run:
+    run.created_at = now
     db.add(run)
     db.flush()
-    kind = "city_search" if action == "search" else "ranking"
-    reserve(db, settings=settings, user_id=user_id, kind=kind, units=units, run_id=run.id, now=now)
+    reserve(db, settings=settings, user_id=run.user_id, kind=kind, units=units, run_id=run.id, now=now)
     return run
 
 

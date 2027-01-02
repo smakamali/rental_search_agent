@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from rental_search_agent.api.conversation import conversation, message_text
 from rental_search_agent.api.schemas import ActiveRun, Criteria, Home, Region, SearchSummary, SearchView
 from rental_search_agent.db.state_codec import state_from_json
 from rental_search_agent.listing_display import listing_rank, match_score_display
 from rental_search_agent.preference_apply import SCRAPE_PREF_KEYS
 from rental_search_agent.preferred_directions import serialize_preferred_directions
 from rental_search_agent.search_regions import SEARCH_REGIONS, format_search_locations
+from rental_search_agent.workflows.chat_criteria import narrowed_by
 
 if TYPE_CHECKING:
     from sqlalchemy import Row
@@ -64,7 +66,7 @@ def home_from_listing(listing: dict) -> Home:
     )
 
 
-def search_view(search: Search, active_run: Run | None, asked: dict | None) -> SearchView:
+def search_view(search: Search, active_run: Run | None, asked: dict | None, unsent: dict | None) -> SearchView:
     state = state_from_json(search.state)
     searched = state.fetched_prefs is not None
     return SearchView(
@@ -78,7 +80,14 @@ def search_view(search: Search, active_run: Run | None, asked: dict | None) -> S
         needs=search.needs,
         can_rerank=bool(state.raw_listings()),
         expired=search.expired,
-        active_run=active_run and ActiveRun(id=active_run.id, action=active_run.kind),
+        active_run=active_run
+        and ActiveRun(
+            id=active_run.id, action=active_run.kind, message=active_run.request and message_text(active_run.request)
+        ),
+        searched_at=search.fetched_at if searched else None,
+        narrowed=narrowed_by(state.messages, state.display_list) if searched else [],
+        conversation=conversation(state.messages, search.chat_notes),
+        unsent=unsent and unsent.get("text"),
     )
 
 

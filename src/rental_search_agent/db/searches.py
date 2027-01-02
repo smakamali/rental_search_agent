@@ -40,9 +40,20 @@ def active_run(db: Session, search_id: UUID) -> Run | None:
 
 def asked_for(db: Session, search: Search) -> dict | None:
     """What the newest run was asked for, when it did not get as far as saving homes for it."""
-    newest = select(Run.status, Run.criteria).where(Run.search_id == search.id).order_by(Run.created_at.desc(), Run.id)
-    run = db.execute(newest.limit(1)).one_or_none()
-    return run.criteria if run and run.status != "succeeded" and run.criteria != search.criteria else None
+    run = _newest_run(db, search.id)
+    asking = run and run.kind in ("search", "rerank") and run.status != "succeeded"
+    return run.criteria if asking and run.criteria != search.criteria else None
+
+
+def unsent(db: Session, search: Search) -> dict | None:
+    """The newest message to the assistant, when its turn ended before the conversation held it."""
+    run = _newest_run(db, search.id)
+    return run.request if run and run.kind == "chat" and run.status in ("failed", "cancelled") else None
+
+
+def _newest_run(db: Session, search_id: UUID) -> Row | None:
+    runs = select(Run.kind, Run.status, Run.criteria, Run.request).where(Run.search_id == search_id, Run.kind != "summary")
+    return db.execute(runs.order_by(Run.created_at.desc(), Run.id).limit(1)).one_or_none()
 
 
 def lock_search(db: Session, user_id: UUID, search_id: UUID) -> Search:
@@ -91,7 +102,7 @@ def save_state(
     search: Search,
     state: SearchState,
     *,
-    criteria: Mapping[str, Any],
+    criteria: Mapping[str, Any] | None,
     needs: str | None,
     warnings: Sequence[str],
     now: datetime,
@@ -99,15 +110,15 @@ def save_state(
 ) -> None:
     """Store a result. ``content_days`` is how long its homes may be kept, or None if they are not new."""
     search.state = state_to_json(replace(state, messages=compact_messages(state.messages)))
-    search.criteria = clean_json(dict(criteria))
+    search.criteria = clean_json(dict(criteria)) if criteria else None
     search.warnings = clean_json(list(warnings))
-    search.home_count = len(state.display_list)
+    search.home_count = len(state.display_list) if state.fetched_prefs is not None else None
     search.needs = needs
     search.expired = False
     search.updated_at = now
     search.version = (search.version or 0) + 1
     if content_days is not None:
-        search.content_expires_at = now + timedelta(days=content_days)
+        search.fetched_at, search.content_expires_at = now, now + timedelta(days=content_days)
 
 
 def apply_expiry(search: Search, now: datetime) -> bool:

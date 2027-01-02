@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from rental_search_agent.client import _working_searches
 from rental_search_agent.geocoding import NEAREST_TRANSIT_LOCATION
 from rental_search_agent.workflows.state import SearchState
 
@@ -41,20 +42,25 @@ def _plain(warning: str) -> str:
 
 def missed_cities(state: SearchState) -> list[str]:
     payload = _newest_search(state.messages)
-    missed = [_city(f.get("location")) for f in payload.get("failed_locations") or []]
+    missed = [_city(f.get("location")) for f in payload["failed_locations"]]
     if not missed:
         return []
-    shown = [_city(place) for place in payload.get("searched_locations") or []]
+    shown = [_city(place) for place in payload["searched_locations"]]
     rest = f"the other {len(shown)} cities" if len(shown) > 3 else f"{_join(shown)} only"
     return [f"{_join(missed)} could not be searched. Showing {rest}."]
 
 
-def _newest_search(messages: list[dict]) -> dict:
-    """The answer to the last search made from the form."""
-    for message in reversed(messages):
-        if str(message.get("tool_call_id") or "").startswith("search-"):
-            return json.loads(message.get("content") or "{}")
-    return {}
+def _newest_search(messages: list[dict]) -> dict[str, list]:
+    """Which cities the last search reached. The assistant may have made several calls for it."""
+    both: dict[str, list] = {"searched_locations": [], "failed_locations": []}
+    for i in reversed(range(len(messages))):
+        if _working_searches(messages, i):
+            calls = {c["id"] for c in messages[i]["tool_calls"] if c["function"]["name"] == "rental_search"}
+            for answer in (json.loads(m.get("content") or "{}") for m in messages if m.get("tool_call_id") in calls):
+                for name, places in both.items():
+                    places += answer.get(name) or []
+            break
+    return both
 
 
 def _city(place: str | None) -> str:

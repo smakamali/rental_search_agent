@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from rental_search_agent.db.state_codec import clean_json
 from rental_search_agent.models import MAX_SEARCH_LOCATION_CHARS, MAX_SEARCH_LOCATIONS
@@ -89,6 +89,22 @@ class RunRequest(BaseModel):
     base_version: int = Field(description="The version of the search that the browser was showing.")
 
 
+class Message(BaseModel):
+    """Something for the assistant: words, or what was chosen from its question."""
+
+    base_version: int
+    text: Annotated[_Text, Field(max_length=2000)] | None = None
+    selected: list[_Text] | None = Field(default=None, max_length=100)
+    question_id: str | None = Field(default=None, description="The question this answers.")
+
+    @model_validator(mode="after")
+    def _says_one_thing(self) -> Message:
+        self.text = (self.text or "").strip() or None
+        if bool(self.text) == bool(self.selected) or (self.selected and not self.question_id):
+            raise ValueError("either words or choices")
+        return self
+
+
 class NewRun(BaseModel):
     run_id: UUID
 
@@ -153,7 +169,19 @@ class Home(BaseModel):
 
 class ActiveRun(BaseModel):
     id: UUID
-    action: Literal["search", "rerank"]
+    action: Literal["search", "rerank", "chat"]
+    message: str | None = Field(description="What was sent to the assistant.")
+
+
+class ChatItem(BaseModel):
+    """One thing in the conversation. A note says what the assistant changed in the search."""
+
+    id: str
+    kind: Literal["user", "assistant", "question", "note"]
+    text: str
+    choices: list[str] = []
+    multiple: bool = False
+    answer: list[str] | None = Field(default=None, description="Null while a question waits.")
 
 
 class SearchView(BaseModel):
@@ -168,6 +196,10 @@ class SearchView(BaseModel):
     can_rerank: bool = Field(description="False when any change needs new listings.")
     expired: bool
     active_run: ActiveRun | None
+    searched_at: datetime | None = Field(description="When these homes were fetched.")
+    narrowed: list[str] = Field(description="What the assistant narrowed the homes by that the criteria do not say.")
+    conversation: list[ChatItem]
+    unsent: str | None = Field(description="A message that got no answer, to put back in the input.")
 
 
 class SearchSummary(BaseModel):
