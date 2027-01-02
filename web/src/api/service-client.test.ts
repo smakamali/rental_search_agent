@@ -136,7 +136,7 @@ test("busy follows the run that is already going", async () => {
   expect(FakeSource.last.url).toBe("/api/runs/r0/events?after=0");
 });
 
-const following = () => watch(createServiceClient().follow(aView({ active_run: { id: "r1", action: "search" } })));
+const following = () => watch(createServiceClient().follow(aView({ active_run: { id: "r1", action: "search", message: null } })));
 
 test("a dropped connection says so and carries on from the last event", async () => {
   const { types, done } = following();
@@ -236,4 +236,74 @@ test("cancel and create", async () => {
   const client = createServiceClient();
   await client.cancel("r1");
   expect(await client.create()).toBe("s9");
+});
+
+// --- The assistant, and single homes --------------------------------------
+
+const client = createServiceClient();
+
+test("a message is sent with its key, and its answer comes in pieces", async () => {
+  routes["POST /api/searches/s1/messages"] = () => json({ run_id: "r2" }, 202);
+  const answer = watch(client.send(aView(), { questionId: "q1", selected: ["Burnaby"] }));
+  await settle();
+  expect(JSON.parse(posts()[0][1]!.body as string)).toEqual({ selected: ["Burnaby"], question_id: "q1", base_version: 4 });
+  const source = FakeSource.last;
+  source.open();
+  source.send(1, "run_started");
+  source.send(2, "tool_start", { seq: 1, label: "Searching listings" });
+  source.send(3, "tool_end", { seq: 1, ok: true });
+  source.send(4, "text_delta", { text: "Here" });
+  source.send(5, "text_reset");
+  source.send(6, "run_finished");
+  await settle();
+  await answer.done;
+  expect(answer.seen.slice(1, -1)).toEqual([
+    { type: "step", seq: 1, label: "Searching listings" },
+    { type: "stepDone", seq: 1, ok: true },
+    { type: "text", text: "Here" },
+    { type: "textReset" },
+  ]);
+  expect(answer.types().at(-1)).toBe("finished");
+});
+
+test("a message does not take the run of another tab for its own", async () => {
+  routes["POST /api/searches/s1/messages"] = () => json({ code: "busy", run_id: "r9" }, 409);
+  const answer = watch(client.send(aView(), { text: "Hi" }));
+  await settle();
+  await answer.done;
+  expect(FakeSource.all).toHaveLength(0);
+  expect(answer.seen).toMatchObject([{ type: "failed", failure: { code: "busy", runId: null } }]);
+});
+
+const SUMMARY = { text: "Bright.", matches: [], gaps: [] };
+const ASK = "POST /api/searches/s1/listings/mls%201/summary";
+
+test("a summary that is there is not waited for", async () => {
+  routes[ASK] = () => json({ summary: SUMMARY, run_id: null });
+  await expect(client.summary("s1", "mls 1")).resolves.toEqual(SUMMARY);
+  expect(FakeSource.all).toHaveLength(0);
+});
+
+test("a summary that is being written is asked for again when it is done", async () => {
+  let written = false;
+  routes[ASK] = () => json(written ? { summary: SUMMARY, run_id: null } : { summary: null, run_id: "r3" });
+  const summary = client.summary("s1", "mls 1");
+  await settle();
+  written = true;
+  FakeSource.last.send(1, "run_finished");
+  await settle();
+  await expect(summary).resolves.toEqual(SUMMARY);
+  expect(FakeSource.last.closed).toBe(true);
+});
+
+test("a summary or a route that fails says why, and is not asked for again", async () => {
+  routes[ASK] = () => json({ summary: null, run_id: "r3" });
+  const failed = expect(client.summary("s1", "mls 1")).rejects.toMatchObject({ failure: { code: "assistant_unavailable" } });
+  await settle();
+  FakeSource.last.send(1, "run_failed", { code: "assistant_unavailable" });
+  await settle();
+  await failed;
+  expect(posts()).toHaveLength(1);
+  routes["POST /api/searches/s1/listings/mls%201/route"] = () => json({ code: "route_unavailable" }, 502);
+  await expect(client.route("s1", "mls 1", "Work|transit")).rejects.toMatchObject({ failure: { code: "route_unavailable" } });
 });

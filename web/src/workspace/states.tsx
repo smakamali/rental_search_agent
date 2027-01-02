@@ -66,6 +66,17 @@ export const Failed = ({ children }: { children: React.ReactNode }) => (
   </p>
 );
 
+/** What the assistant left out that the form cannot say, and how to get it back. */
+export function Narrowed({ by }: { by: string[] }) {
+  if (!by.length) return null;
+  const limits = by.map((limit, i) => (i ? limit : limit[0].toLowerCase() + limit.slice(1))).join(", ");
+  return (
+    <p className="rounded-control bg-hover px-3 py-2 text-small">
+      <span className="font-medium">Narrowed by the assistant: {limits}.</span> Ask it to show all again, or search again.
+    </p>
+  );
+}
+
 export function Warnings({ warnings }: { warnings: string[] }) {
   if (!warnings.length) return null;
   return (

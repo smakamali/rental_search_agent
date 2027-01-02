@@ -23,7 +23,8 @@
     "next": "16.5.3",
     "radix-ui": "^1.10.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

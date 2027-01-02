@@ -12,10 +12,19 @@ export function makeClient(): SearchClient {
     async *run(...run) {
       yield* (await samples).run(...run);
     },
+    async *send(...sent) {
+      yield* (await samples).send(...sent);
+    },
     async *follow(...run) {
       yield* (await samples).follow(...run);
     },
     cancel: async (runId) => (await samples).cancel(runId),
     regions: async () => (await samples).regions(),
+    summary: async (...home) => (await samples).summary(...home),
+    route: async (...trip) => (await samples).route(...trip),
+    update: async (...change) => (await samples).update(...change),
+    remove: async (id) => (await samples).remove(id),
+    exportUrl: () => null,
+    account: null,
   };
 }

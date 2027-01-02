@@ -16,6 +16,8 @@ beforeEach(() => push.mockClear());
 const { criteria } = aView();
 const row = (change: Partial<SearchSummary> = {}): SearchSummary => ({
   id: "s1",
+  title: null,
+  saved: false,
   criteria,
   home_count: 12,
   expired: false,

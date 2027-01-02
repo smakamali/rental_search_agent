@@ -64,3 +64,40 @@ test("a newer copy fills the form unless the form was changed", async () => {
   await new Promise((done) => setTimeout(done, 50));
   expect(await budget()).toHaveValue("2100");
 });
+
+// --- The assistant --------------------------------------------------------
+
+const openAssistant = async () => userEvent.click(await screen.findByRole("button", { name: /^Assistant/ }));
+const box = () => screen.getByRole("textbox", { name: "Message" });
+
+test("what was typed for the assistant survives closing it and changing the view", async () => {
+  get.mockResolvedValue(aView());
+  open();
+  await openAssistant();
+  await userEvent.type(box(), "Only condos");
+  await userEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Assistant/ })).toHaveFocus());
+  await userEvent.click(screen.getAllByRole("radio", { name: "Map" })[0]); // one for each size of screen
+  await openAssistant();
+  expect(box()).toHaveValue("Only condos");
+});
+
+test("a message that got no answer is back in the box, unless something else was typed", async () => {
+  get.mockResolvedValue(aView({ unsent: "Cheaper" }));
+  const { show } = open();
+  await openAssistant();
+  expect(box()).toHaveValue("Cheaper");
+  await userEvent.clear(box());
+  await userEvent.type(box(), "Bigger");
+  show(aView({ unsent: "Older" }));
+  await new Promise((done) => setTimeout(done, 30));
+  expect(box()).toHaveValue("Bigger");
+});
+
+test("a waiting question and what the assistant narrowed are told without opening it", async () => {
+  const question = { id: "q", kind: "question" as const, text: "Which?", choices: ["A"], multiple: false, answer: null };
+  get.mockResolvedValue(aView({ conversation: [question], narrowed: ["Townhouses only", "At least $1,000"] }));
+  open();
+  expect(await screen.findByRole("button", { name: "Assistant has a question" })).toBeVisible();
+  expect(screen.getByText("Narrowed by the assistant: townhouses only, At least $1,000.")).toBeVisible();
+});
