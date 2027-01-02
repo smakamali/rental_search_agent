@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
 /* Graphite: the only theme. The default palette is removed so no other colour can slip in. */
 @theme {

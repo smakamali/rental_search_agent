@@ -87,6 +87,18 @@ test("edits made during a search are kept", async ({ page }) => {
   await expect(page.getByLabel("Rent up to")).toHaveValue(/2,?450/);
 });
 
+test("a search can be stopped, and the earlier homes stay", async ({ page }) => {
+  await page.goto("/search/sample-rent");
+  await openForm(page);
+  await page.getByLabel("Rent up to").fill("2500");
+  await page.getByRole("button", { name: "Search 2 cities" }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Stopping. If the search has already started, it still counts.")).toBeVisible();
+  await expectAccessible(page);
+  await expect(page.getByRole("alert").filter({ hasText: "Search stopped." })).toBeVisible();
+  await expect(heading(page)).toHaveText("12 homes for rent");
+});
+
 for (const [id, message] of [
   ["sample-down", "We could not reach the listing source. Your earlier homes are still here. Try again in a few minutes."],
   ["sample-limit", "You have used today's searches. You can still sort, switch views and update the ranking."],

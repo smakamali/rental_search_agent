@@ -1,8 +1,9 @@
 import { cn } from "@/lib/cn";
 import type { Home } from "@/api/types";
 import { CriterionText } from "@/components/criterion-mark";
+import { Price } from "@/components/price";
 import { reasons } from "@/lib/criteria";
-import { addressParts, factsLine, money } from "@/lib/format";
+import { addressParts, factsLine } from "@/lib/format";
 
 export const CARD_WIDTH = 390;
 
@@ -33,8 +34,7 @@ export function SelectedCard({ home, hidden, lift, children }: { home: Home; hid
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-4">
         <p>
           <span className="block text-price font-extrabold">
-            {money(home.price)}
-            {home.listing_type === "for_rent" && <span className="text-base font-medium text-soft"> a month</span>}
+            <Price home={home} />
           </span>
           <span className="text-soft">{home.match_pct === null ? "No match score" : `${home.match_pct}% match`}</span>
         </p>

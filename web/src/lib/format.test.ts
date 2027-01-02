@@ -21,6 +21,11 @@ test("wording follows rent or sale", () => {
   expect([priceWord("for_rent"), priceWord("for_sale")]).toEqual(["Rent", "Price"]);
 });
 
+test("a home with no price says so", () => {
+  expect([formatPrice(null, "for_rent"), formatPrice(null, "for_sale")]).toEqual(["Price not given", "Price not given"]);
+  expect(formatPinPrice(null, "for_sale")).toBe("–");
+});
+
 test("the street leads and the rest follows", () => {
   expect(addressParts(home)).toEqual({ street: "Victoria Dr at E 14th", locality: "Vancouver, British Columbia" });
   expect(addressParts({ ...home, address: "Rural route" })).toEqual({ street: "Rural route", locality: "" });

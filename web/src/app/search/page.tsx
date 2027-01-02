@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { SearchList } from "@/workspace/search-list";
+
+export const metadata: Metadata = { title: "Your searches" };
 
 export default function SearchPage() {
   return (

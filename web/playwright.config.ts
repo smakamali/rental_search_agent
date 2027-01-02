@@ -20,6 +20,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}/search`,
     timeout: 120_000,
     // Blank wins over .env.local, so tests never call Google.
-    env: { NEXT_PUBLIC_GOOGLE_MAPS_KEY: "", NEXT_TELEMETRY_DISABLED: "1" },
+    env: { NEXT_PUBLIC_DATA: "sample", NEXT_PUBLIC_GOOGLE_MAPS_KEY: "", NEXT_TELEMETRY_DISABLED: "1" },
   },
 });

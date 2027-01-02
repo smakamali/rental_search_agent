@@ -62,4 +62,6 @@ test("the match label shows a dash without a score, and the name always says eve
   expect([pinText(rent[0], "rank"), pinText(rent[0], "price"), pinText(rent[0], "match")]).toEqual(["1", "$2,650", "97%"]);
   expect(pinName(home)).toBe(`Number 1, ${addressParts(home).street}, ${formatPrice(home.price, "for_rent")}, no match score`);
   expect(pinName(rent[0])).toMatch(/, 97% match$/);
+  expect(pinText({ ...home, price: null }, "price")).toBe("–");
+  expect(pinName({ ...home, price: null })).toContain(", Price not given, ");
 });

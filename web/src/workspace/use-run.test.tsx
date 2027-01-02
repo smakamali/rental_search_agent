@@ -1,0 +1,139 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { type RunEvent, type SearchClient, SearchClientContext } from "@/api/client";
+import type { SearchView } from "@/api/types";
+import { aView, rentHomes } from "@/testing/view";
+import { useRun } from "./use-run";
+
+/** A run that the test moves along. */
+function script() {
+  const waiting: RunEvent[] = [];
+  let wake = () => {};
+  return {
+    say(event: RunEvent) {
+      waiting.push(event);
+      wake();
+    },
+    async *events(signal?: AbortSignal): AsyncGenerator<RunEvent> {
+      signal?.addEventListener("abort", () => wake());
+      while (!signal?.aborted) {
+        const event = waiting.shift();
+        if (!event) await new Promise<void>((done) => (wake = done));
+        else {
+          yield event;
+          if (event.type === "finished" || event.type === "failed") return;
+        }
+      }
+    },
+  };
+}
+
+function setUp(view: SearchView) {
+  const run = script();
+  const client = {
+    run: vi.fn((_view, _criteria, _action, signal?: AbortSignal) => run.events(signal)),
+    follow: vi.fn((_view, signal?: AbortSignal) => run.events(signal)),
+    cancel: vi.fn(async () => {}),
+  } satisfies Partial<SearchClient>;
+  const queries = new QueryClient();
+  queries.setQueryData(["search", view.id], view);
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={queries}>
+      <SearchClientContext value={client as unknown as SearchClient}>{children}</SearchClientContext>
+    </QueryClientProvider>
+  );
+  const hook = renderHook(({ view, current }) => useRun(view, current), { wrapper, initialProps: { view, current: true } });
+  return { run, client, queries, ...hook, shown: () => queries.getQueryData<SearchView | null>(["search", view.id]) };
+}
+
+test("opening a search that is running shows its progress", async () => {
+  const { client, run, result } = setUp(aView({ active_run: { id: "r1", action: "search" } }));
+  expect(client.follow).toHaveBeenCalledTimes(1);
+  expect(result.current).toMatchObject({ action: "search", stage: "prepare" });
+  await act(async () => run.say({ type: "stage", stage: "commute" }));
+  expect(result.current.stage).toBe("commute");
+  expect(client.run).not.toHaveBeenCalled();
+});
+
+test("trips that were removed are worked out again once, by themselves", async () => {
+  const view = aView({ needs: "trips" });
+  const { client, run, result, rerender } = setUp(view);
+  expect(client.run).toHaveBeenCalledTimes(1);
+  expect(client.run.mock.calls[0].slice(0, 3)).toEqual([view, view.criteria, "rerank"]);
+  await act(async () => run.say({ type: "failed", failure: { code: "limit_reached", runId: null, scope: "user", needed: 1, left: 0 }, view }));
+  rerender({ view: { ...view }, current: true });
+  expect(client.run).toHaveBeenCalledTimes(1);
+  expect(result.current.failure?.code).toBe("limit_reached");
+});
+
+test.each([
+  ["homes that were never ranked", aView({ needs: "ranking" })],
+  ["homes that can only be fetched again", aView({ needs: "trips", homes: [], can_rerank: false })],
+  ["an expired search", aView({ homes: null, expired: true })],
+])("%s wait for the person", (_name, view) => {
+  expect(setUp(view).client.run).not.toHaveBeenCalled();
+});
+
+test("a remembered copy starts nothing until the latest one is here", () => {
+  const run = script();
+  const client = { run: vi.fn(() => run.events()) };
+  const queries = new QueryClient();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={queries}>
+      <SearchClientContext value={client as unknown as SearchClient}>{children}</SearchClientContext>
+    </QueryClientProvider>
+  );
+  const view = aView({ needs: "trips" });
+  const { rerender } = renderHook(({ current }) => useRun(view, current), { wrapper, initialProps: { current: false } });
+  expect(client.run).not.toHaveBeenCalled();
+  rerender({ current: true });
+  expect(client.run).toHaveBeenCalledTimes(1);
+});
+
+test("a failure shows the homes the service has now", async () => {
+  const { run, result, shown } = setUp(aView({ homes: null }));
+  act(() => void result.current.start(aView().criteria, "search"));
+  const saved = aView({ version: 5, homes: rentHomes.slice(0, 3), needs: "ranking" });
+  await act(async () => run.say({ type: "failed", failure: { code: "worker_lost", runId: "r1" }, view: saved }));
+  expect(shown()!.homes).toHaveLength(3);
+  expect(result.current).toMatchObject({ stage: null, failure: { code: "worker_lost", runId: "r1" } });
+});
+
+test("new homes are announced, and one run goes at a time", async () => {
+  const { client, run, result, shown } = setUp(aView());
+  act(() => void result.current.start(aView().criteria, "search"));
+  act(() => void result.current.start(aView().criteria, "search"));
+  expect(client.run).toHaveBeenCalledTimes(1);
+  await act(async () => run.say({ type: "reconnecting" }));
+  expect(result.current.reconnecting).toBe(true);
+  await act(async () => run.say({ type: "stage", stage: "rank" }));
+  expect(result.current.reconnecting).toBe(false);
+  await act(async () => run.say({ type: "finished", view: aView({ homes: rentHomes.slice(0, 2) }) }));
+  expect(result.current.news).toBe("2 homes for rent");
+  expect(shown()!.homes).toHaveLength(2);
+});
+
+test("stopping asks the service once, and can be tried again if that fails", async () => {
+  const { client, run, result } = setUp(aView());
+  act(() => void result.current.start(aView().criteria, "search"));
+  expect(result.current.stop).toBeNull(); // nothing to stop yet
+  await act(async () => run.say({ type: "started", runId: "r1" }));
+  client.cancel.mockRejectedValueOnce(new Error("offline"));
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  await act(async () => result.current.stop!());
+  quiet.mockRestore();
+  expect(result.current.stopping).toBe(false);
+  await act(async () => result.current.stop!());
+  expect(client.cancel).toHaveBeenLastCalledWith("r1");
+  expect(result.current.stopping).toBe(true);
+  await act(async () => run.say({ type: "failed", failure: { code: "cancelled", runId: "r1" }, view: aView() }));
+  expect(result.current).toMatchObject({ stopping: false, stage: null, failure: { code: "cancelled" } });
+});
+
+test("leaving the page stops following", async () => {
+  const { client, unmount } = setUp(aView({ active_run: { id: "r1", action: "search" } }));
+  const signal = client.follow.mock.calls[0][1]!;
+  unmount();
+  await waitFor(() => expect(signal.aborted).toBe(true));
+});

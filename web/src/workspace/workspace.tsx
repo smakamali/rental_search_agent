@@ -5,17 +5,19 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { type SearchView, useSearchClient } from "@/api/client";
 import { DetailsPanel } from "@/details/details-panel";
 import { useDetails } from "@/details/use-details";
-import { startDraft } from "@/lib/draft";
+import { sameCriteria, startDraft, summarize } from "@/lib/draft";
 import { sortHomes } from "@/lib/sort";
 import { useIsLaptop } from "@/lib/use-is-laptop";
+import { useTitle } from "@/lib/use-title";
 import { COOKIES, PIN_LABELS, type PinLabel, type View, VIEWS, workspaceReducer } from "@/lib/workspace-state";
 import { MapView } from "@/map-view/map-view";
 import { Scorecard } from "@/scorecard/scorecard";
 import { SearchForm } from "@/search-form/search-form";
 import { SearchProgress } from "@/search-form/search-progress";
+import { failureText } from "./failure-text";
 import { Header } from "./header";
 import { ResultsBar } from "./results-bar";
-import { Failure, FirstUse, Loading, NoResults, SearchNotFound, Warnings } from "./states";
+import { Expired, Failed, FirstUse, Loading, NoResults, SearchNotFound, Trouble, Warnings } from "./states";
 import { useRun } from "./use-run";
 import { ViewSwitch } from "./view-switch";
 
@@ -32,18 +34,38 @@ const remembered = (name: string) => document.cookie.split("; ").find((pair) => 
 
 export function Workspace({ id, ...remembered }: { id: string } & Remembered) {
   const client = useSearchClient();
-  const { data: search } = useQuery({ queryKey: ["search", id], queryFn: () => client.get(id) });
-  if (search === undefined) return <Loading />;
+  // Read again each time it opens: it may have changed on another device, or have expired.
+  const { data: search, isFetching, isError, refetch } = useQuery({
+    queryKey: ["search", id],
+    queryFn: () => client.get(id),
+    refetchOnMount: "always",
+  });
+  if (search === undefined) {
+    if (!isError || isFetching) return <Loading />;
+    return (
+      <Trouble title="We could not open your search." onRetry={() => void refetch()}>
+        <p className="text-soft">It is still saved. Check your connection and try again.</p>
+      </Trouble>
+    );
+  }
   if (search === null) return <SearchNotFound />;
-  return <OpenSearch search={search} {...remembered} />;
+  return <OpenSearch search={search} current={!isFetching && !isError} {...remembered} />;
 }
 
-function OpenSearch({ search, view, pinLabel }: { search: SearchView } & Remembered) {
+function OpenSearch({ search, current, view, pinLabel }: { search: SearchView; current: boolean } & Remembered) {
   const { id, homes } = search;
+  const wanted = search.asked ?? search.criteria; // a search that did not finish is still in the form
   const type = search.criteria.listing_type; // of the homes shown, whatever the form says by now
   const [state, dispatch] = useReducer(workspaceReducer, { view, pinLabel, sort: "match", selectedId: null, hotId: null });
-  const [draft, setDraft] = useState(() => startDraft(search.criteria));
-  const run = useRun(id);
+  const [draft, setDraft] = useState(() => startDraft(wanted));
+  // A newer copy of the search fills the form, unless the form has been changed.
+  const [filledFrom, setFilledFrom] = useState(wanted);
+  if (filledFrom !== wanted) {
+    setFilledFrom(wanted);
+    if (sameCriteria(draft.criteria, filledFrom)) setDraft(startDraft(wanted));
+  }
+  useTitle(wanted.cities.length ? summarize(wanted) : "New search");
+  const run = useRun(search, current);
   const details = useDetails(id);
   const { openId, open } = details;
   const laptop = useIsLaptop();
@@ -124,15 +146,24 @@ function OpenSearch({ search, view, pinLabel }: { search: SearchView } & Remembe
           </p>
           {hasNotes && (
             <div className="grid gap-2 px-4 laptop:px-0">
-              {run.stage && <SearchProgress stage={run.stage} action={run.action} earlier={homes !== null} />}
-              {run.failure && <Failure code={run.failure} kept={homes !== null} />}
+              {run.stage && (
+                <SearchProgress
+                  stage={run.stage}
+                  action={run.action}
+                  reconnecting={run.reconnecting}
+                  earlier={homes !== null}
+                  stopping={run.stopping}
+                  onStop={run.stop}
+                />
+              )}
+              {run.failure && <Failed>{failureText(run.failure, run.action, homes !== null)}</Failed>}
               <Warnings warnings={search.warnings} />
             </div>
           )}
           {!homes && (
             <>
               <h1 className="sr-only">New search</h1>
-              {!run.stage && <FirstUse />}
+              {!run.stage && (search.expired ? <Expired /> : <FirstUse />)}
             </>
           )}
           {homes?.length === 0 && (

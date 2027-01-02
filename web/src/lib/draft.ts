@@ -1,5 +1,5 @@
-import type { SearchView } from "@/api/client";
-import type { Criteria, ListingType } from "@/api/types";
+import type { Action } from "@/api/client";
+import type { Criteria, ListingType, SearchView } from "@/api/types";
 import { money } from "./format";
 
 /** The search being edited. Rent and sale budgets differ too much to share one. */
@@ -27,12 +27,19 @@ export const changeType = (draft: Draft, type: ListingType): Draft => ({
 
 const plain = (value: Criteria[keyof Criteria]) => (Array.isArray(value) ? value.toSorted().join("|") : typeof value === "string" ? value.trim() : value);
 
-/** What the button will do. `fetch_fields` says which changes need new listings. */
-export function plannedAction(draft: Criteria, view: SearchView): "none" | "search" | "rerank" {
+const changes = (a: Criteria, b: Criteria) => (Object.keys(a) as (keyof Criteria)[]).filter((key) => plain(a[key]) !== plain(b[key]));
+
+export const sameCriteria = (a: Criteria, b: Criteria) => !changes(a, b).length;
+
+/**
+ * What the button will do. `fetch_fields` says which changes need new listings. Any change does
+ * when nothing was found, and homes that are not fully ranked can be ranked without a change.
+ */
+export function plannedAction(draft: Criteria, view: SearchView): "none" | Action {
   if (view.homes === null) return "search";
-  const changed = (Object.keys(draft) as (keyof Criteria)[]).filter((key) => plain(draft[key]) !== plain(view.criteria[key]));
-  if (!changed.length) return "none";
-  return changed.some((key) => view.fetch_fields.includes(key)) ? "search" : "rerank";
+  const changed = changes(draft, view.criteria);
+  if (!changed.length) return view.needs && view.can_rerank ? "rerank" : "none";
+  return !view.can_rerank || changed.some((key) => view.fetch_fields.includes(key)) ? "search" : "rerank";
 }
 
 export interface Problem {

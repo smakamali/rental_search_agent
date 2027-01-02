@@ -5,11 +5,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 export const money = (amount: number) => `$${whole.format(amount)}`;
 
-export const formatPrice = (price: number, type: ListingType) =>
-  type === "for_rent" ? `${money(price)} a month` : money(price);
+export const NO_PRICE = "Price not given";
+
+export const formatPrice = (price: number | null, type: ListingType) =>
+  price === null ? NO_PRICE : type === "for_rent" ? `${money(price)} a month` : money(price);
 
 /** Short enough for a pin: $2,650, $879K, $1.25M. */
-export function formatPinPrice(price: number, type: ListingType): string {
+export function formatPinPrice(price: number | null, type: ListingType): string {
+  if (price === null) return "–";
   if (type === "for_rent") return money(price);
   const thousands = Math.round(price / 1000);
   return thousands < 1000 ? `$${thousands}K` : `$${Number((thousands / 1000).toFixed(2))}M`;

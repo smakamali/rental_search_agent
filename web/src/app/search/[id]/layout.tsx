@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { COOKIES, PIN_LABELS, VIEWS } from "@/lib/workspace-state";
 import { Loading } from "@/workspace/states";
 import { Workspace } from "@/workspace/workspace";
+
+// The workspace puts the search itself in the title once it has it.
+export const metadata: Metadata = { title: "Your search" };
 
 export default function SearchLayout({ children, params }: LayoutProps<"/search/[id]">) {
   return (

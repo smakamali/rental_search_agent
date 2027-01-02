@@ -1,5 +1,4 @@
 import { TriangleAlertIcon } from "lucide-react";
-import type { FailureCode } from "@/api/client";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
@@ -44,21 +43,26 @@ export const NoResults = () => (
   </Message>
 );
 
-const FAILURES: Record<FailureCode, { kept: string; none: string }> = {
-  source_unavailable: {
-    kept: "We could not reach the listing source. Your earlier homes are still here. Try again in a few minutes.",
-    none: "We could not reach the listing source. Try again in a few minutes.",
-  },
-  limit_reached: {
-    kept: "You have used today's searches. You can still sort, switch views and update the ranking.",
-    none: "You have used today's searches. You can search again tomorrow.",
-  },
-};
+export const Expired = () => (
+  <Message title="These homes were removed after 30 days.">
+    <p className="max-w-md text-soft">Search again to see what is available now.</p>
+  </Message>
+);
 
-export const Failure = ({ code, kept }: { code: FailureCode; kept: boolean }) => (
+export const Trouble = ({ title, children, onRetry }: { title: string; children?: React.ReactNode; onRetry: () => void }) => (
+  <main className="h-dvh">
+    <h1 className="sr-only">Something went wrong</h1>
+    <Message title={title}>
+      {children}
+      <Button onClick={onRetry}>Try again</Button>
+    </Message>
+  </main>
+);
+
+export const Failed = ({ children }: { children: React.ReactNode }) => (
   <p role="alert" className="flex items-start gap-2 rounded-control bg-hover px-3 py-2 font-medium">
     <TriangleAlertIcon className="mt-1 size-4 shrink-0 text-unmet" aria-hidden />
-    {FAILURES[code][kept ? "kept" : "none"]}
+    {children}
   </p>
 );
 

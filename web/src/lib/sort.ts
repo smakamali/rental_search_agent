@@ -10,7 +10,7 @@ export function commuteMinutes(home: Home): number | null {
 /** Order only: every home keeps its rank, so "number 3" is the same home however the list is sorted. */
 export function sortHomes(homes: Home[], key: SortKey): Home[] {
   const value = (home: Home): number => {
-    if (key === "price") return home.price;
+    if (key === "price") return home.price ?? Infinity;
     if (key === "commute") return commuteMinutes(home) ?? Infinity;
     return home.match_pct === null ? Infinity : -home.match_pct;
   };

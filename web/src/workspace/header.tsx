@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SAMPLES } from "@/api/client";
 
 export function Header({ children, inert }: { children?: React.ReactNode; inert?: boolean }) {
   return (
@@ -7,7 +8,7 @@ export function Header({ children, inert }: { children?: React.ReactNode; inert?
         Home search
       </Link>
       {children}
-      <p className="ml-auto rounded-small bg-hover px-2.5 py-1 text-small font-medium">Sample homes</p>
+      {SAMPLES && <p className="ml-auto rounded-small bg-hover px-2.5 py-1 text-small font-medium">Sample homes</p>}
     </header>
   );
 }

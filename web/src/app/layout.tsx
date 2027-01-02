@@ -4,7 +4,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "Home search",
+  title: { default: "Home search", template: "%s | Home search" },
   description: "Search homes to rent or buy, and see why each one fits.",
 };
 

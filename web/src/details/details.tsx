@@ -1,8 +1,9 @@
 import { ExternalLinkIcon } from "lucide-react";
 import type { Home, Trip } from "@/api/types";
 import { Photo } from "@/components/photo";
+import { Price } from "@/components/price";
 import { Button } from "@/components/ui/button";
-import { addressParts, ageLabel, factsLine, money } from "@/lib/format";
+import { addressParts, ageLabel, factsLine } from "@/lib/format";
 import { listingUrl } from "@/lib/safe-url";
 import { CriteriaList } from "./criteria-list";
 import { ScoreBreakdown } from "./score-breakdown";
@@ -51,8 +52,7 @@ export function Details({ home, headingRef }: { home: Home; headingRef?: React.R
       <div>
         <Photo home={home} className="aspect-[16/10] w-full" />
         <p className="mt-4 text-price font-extrabold">
-          {money(home.price)}
-          {home.listing_type === "for_rent" && <span className="text-base font-medium text-soft"> a month</span>}
+          <Price home={home} />
         </p>
         <h2 ref={headingRef} tabIndex={-1} className="mt-1 text-price text-balance focus-visible:outline-none">
           {street}

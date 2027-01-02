@@ -7,6 +7,8 @@ import { Select } from "@/components/ui/select";
 import { NumberField } from "./number-field";
 
 const DIRECTIONS = { N: "North", NE: "North-east", E: "East", SE: "South-east", S: "South", SW: "South-west", W: "West", NW: "North-west" };
+/** The service reads no more than this. */
+const LONGEST = 500;
 const ANY = "any";
 const numbers = (from: number, to: number, label: (n: number) => string) =>
   Array.from({ length: to - from + 1 }, (_, i) => ({ value: String(from + i), label: label(from + i) }));
@@ -54,6 +56,7 @@ export function MoreFields({
         <textarea
           id={`${id}-trips`}
           rows={2}
+          maxLength={LONGEST}
           aria-describedby={`${id}-trips-hint`}
           value={criteria.proximity_preferences}
           onChange={(event) => onEdit({ proximity_preferences: event.target.value })}
@@ -85,6 +88,7 @@ export function MoreFields({
         <textarea
           id={`${id}-wishes`}
           rows={2}
+          maxLength={LONGEST}
           aria-describedby={`${id}-wishes-hint`}
           value={criteria.qualitative_preferences}
           onChange={(event) => onEdit({ qualitative_preferences: event.target.value })}

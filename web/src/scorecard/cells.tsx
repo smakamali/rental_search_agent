@@ -1,7 +1,7 @@
 import type { Home } from "@/api/types";
 import { CriterionText } from "@/components/criterion-mark";
 import { criterion, criterionCell } from "@/lib/criteria";
-import { money, sizeLabel } from "@/lib/format";
+import { money, NO_PRICE, sizeLabel } from "@/lib/format";
 
 export const overLimit = (home: Home) => ["partial", "unmet"].includes(criterion(home, "budget")?.status ?? "");
 
@@ -18,6 +18,7 @@ export function MatchCell({ home }: { home: Home }) {
 }
 
 export function PriceCell({ home }: { home: Home }) {
+  if (home.price === null) return <CriterionText cell={{ tone: "unstated", text: NO_PRICE }} />;
   return (
     <span className="block font-bold whitespace-nowrap">
       {money(home.price)}

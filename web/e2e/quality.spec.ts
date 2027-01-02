@@ -39,6 +39,7 @@ test("everything can be done from the keyboard", async ({ page, isMobile }) => {
     throw new Error(`Tab never reached ${name}`);
   }
   await page.goto("/search");
+  await page.getByRole("link", { name: "Homes to rent", exact: true }).waitFor(); // the list loads after the page
   await tabTo(/^Homes to rent$/, "link");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText("12 homes for rent");

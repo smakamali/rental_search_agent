@@ -10,9 +10,14 @@ test("sorting keeps rank numbers and puts unknowns last", () => {
   expect(commuteMinutes(byTrip[0])).toBe(19);
   expect(commuteMinutes(byTrip.at(-1)!)).toBeNull();
   expect(sortHomes(rent, "match").at(-1)!.match_pct).toBeNull();
-  expect(sortHomes(rent, "price").map((h) => h.price)).toEqual(rent.map((h) => h.price).toSorted((a, b) => a - b));
+  expect(sortHomes(rent, "price").map((h) => h.price)).toEqual(rent.map((h) => h.price).toSorted((a, b) => a! - b!));
   expect(new Set(byTrip.map((h) => h.rank)).size).toBe(rent.length);
   expect(rent[0].rank).toBe(1);
+});
+
+test("a home with no price comes last when sorted by price", () => {
+  const [a, b, c] = rent;
+  expect(sortHomes([{ ...a, price: null }, b, c], "price").at(-1)!.id).toBe(a.id);
 });
 
 test("equal homes stay in rank order", () => {

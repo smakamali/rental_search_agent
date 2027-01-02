@@ -1,18 +1,10 @@
 import { expect, test } from "vitest";
-import type { SearchView } from "@/api/client";
-import type { Criteria, Home } from "@/api/types";
-import criteriaJson from "@/sample/criteria.json";
+import type { Criteria } from "@/api/types";
+import { aView } from "@/testing/view";
 import { changeType, draftProblems, editDraft, plannedAction, startDraft, summarize } from "./draft";
 
-const rentCriteria = criteriaJson.rent as Criteria;
-const rentView: SearchView = {
-  id: "x",
-  title: "x",
-  criteria: rentCriteria,
-  fetch_fields: ["listing_type", "cities", "budget_max", "min_bedrooms", "max_bedrooms", "min_bathrooms", "min_sqft"],
-  homes: [] as Home[],
-  warnings: [],
-};
+const rentView = aView();
+const rentCriteria = rentView.criteria;
 const messages = (c: Criteria) => draftProblems(c).map((problem) => problem.message);
 
 test("rent and sale budgets are kept apart", () => {
@@ -31,6 +23,22 @@ test("the button knows what it will do", () => {
   expect(plannedAction({ ...c, cities: [...c.cities].reverse() }, rentView)).toBe("none");
   expect(plannedAction({ ...c, qualitative_preferences: ` ${c.qualitative_preferences} ` }, rentView)).toBe("none");
   expect(plannedAction(c, { ...rentView, homes: null })).toBe("search");
+});
+
+test("homes that were never ranked can be ranked without changing anything", () => {
+  expect(plannedAction(rentCriteria, aView({ needs: "ranking" }))).toBe("rerank");
+  expect(plannedAction(rentCriteria, aView({ needs: "trips" }))).toBe("rerank");
+  expect(plannedAction(rentCriteria, aView({ needs: "trips", can_rerank: false }))).toBe("none");
+});
+
+test("when nothing was found there is nothing to re-rank, so a new wish is a new search", () => {
+  const view = aView({ homes: [], can_rerank: false });
+  expect(plannedAction({ ...rentCriteria, qualitative_preferences: "quiet" }, view)).toBe("search");
+  expect(plannedAction(rentCriteria, view)).toBe("none");
+});
+
+test("when trips ruled out every home, changing them only re-ranks", () => {
+  expect(plannedAction({ ...rentCriteria, proximity_preferences: "" }, aView({ homes: [], can_rerank: true }))).toBe("rerank");
 });
 
 test("what is missing is said in words", () => {
