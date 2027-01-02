@@ -20,11 +20,11 @@ with Session(create_engine(checked_test_url(os.environ["E2E_DATABASE_URL"]))) as
     user = select(User.id).where(User.email == email).scalar_subquery()
     if command == "invite":
         set_invite(db, "email", email, "active", added_by="test")
-    elif command == "spend":  # city searches, as if made earlier today
+    elif command == "spend":  # as if made earlier today
         now = datetime.now(timezone.utc)
-        db.add(UsageEvent(user_id=db.scalar(select(user)), kind="city_search", units=int(rest[0]), created_at=now))
+        db.add(UsageEvent(user_id=db.scalar(select(user)), kind=rest[1] if rest[1:] else "city_search", units=int(rest[0]), created_at=now))
     elif command == "spent":
         query = select(func.coalesce(func.sum(UsageEvent.units), 0))
-        print(db.scalar(query.where(UsageEvent.user_id == user, UsageEvent.kind == "city_search")))
+        print(db.scalar(query.where(UsageEvent.user_id == user, UsageEvent.kind == (rest[0] if rest else "city_search"))))
     else:
         sys.exit(f"unknown command {command}")

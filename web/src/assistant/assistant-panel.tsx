@@ -17,7 +17,7 @@ export type ChatRun = Pick<ReturnType<typeof useRun>, "running" | "action" | "st
 
 const IDEAS = {
   start: ["Find 2 bedroom homes to rent in Vancouver up to $3,000", "I want to buy a house in Burnaby with 3 bedrooms", "Help me work out what to look for"],
-  homes: ["Show only homes with parking", "Compare the best three", "Which of these are close to a SkyTrain station?"],
+  homes: ["Show only apartments", "Compare the best three", "Which of these are close to a SkyTrain station?"],
 };
 
 interface AssistantPanelProps {

@@ -23,7 +23,7 @@ export const homes = (page: Page) => page.getByRole("list", { name: "Homes" }).g
 export const message = (page: Page, text: string | RegExp) => page.getByRole("alert").filter({ hasText: text });
 
 /** Fills the form of the open search and presses its button. */
-export async function search(page: Page, { cities = ["Vancouver, BC"], buy = false }: { cities?: string[]; buy?: boolean } = {}) {
+export async function search(page: Page, { cities = ["Vancouver, BC"], buy = false, trips = "" }: { cities?: string[]; buy?: boolean; trips?: string } = {}) {
   await openForm(page);
   if (buy) await page.getByRole("radio", { name: "Buy" }).click();
   const where = page.getByRole("button", { name: /^Where/ });
@@ -35,6 +35,12 @@ export async function search(page: Page, { cities = ["Vancouver, BC"], buy = fal
   await where.click();
   await page.getByRole("combobox", { name: "Bedrooms", exact: true }).click();
   await page.getByRole("option", { name: "2+ bedrooms" }).click();
+  if (trips) {
+    const more = page.getByRole("button", { name: /^More/ });
+    await more.click();
+    await page.getByLabel("Trips").fill(trips);
+    await more.click();
+  }
   await page.getByRole("button", { name: /^Search \d/ }).click();
 }
 
@@ -45,6 +51,19 @@ export async function wish(page: Page, text: string) {
   await page.getByLabel("Anything else").fill(text);
   await page.getByRole("button", { name: "Update ranking" }).click();
 }
+
+export const assistant = (page: Page) => page.getByRole("region", { name: "Assistant", exact: true });
+export const log = (page: Page) => page.getByRole("log", { name: "Conversation" });
+
+/** Opens the assistant if it is closed, and sends a message. */
+export async function say(page: Page, text: string) {
+  if (!(await assistant(page).isVisible())) await page.getByRole("button", { name: /^Assistant/ }).filter({ visible: true }).click();
+  await page.getByRole("textbox", { name: "Message" }).fill(text);
+  await page.keyboard.press("Enter");
+}
+
+export const closeAssistant = (page: Page) =>
+  assistant(page).getByRole("button", { name: /^(Close assistant|Back to homes)$/ }).filter({ visible: true }).click();
 
 /** `page` is signed in as `email`, with a new search open. */
 export const test = base.extend<{ email: string }>({

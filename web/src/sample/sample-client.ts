@@ -146,15 +146,15 @@ function reply(before: Sample, words: string): { step?: string; text: string; no
     const note = `Search changed. ${criteria.listing_type === "for_rent" ? "Rent" : "Price"} up to ${money(criteria.budget_max)}.`;
     return { step: "Searching listings", text: `**${homes.length} homes** fit. Number 1 is at ${homes[0]?.address ?? "no address"}.`, note, change: { criteria, homes, can_rerank: homes.length > 0 } };
   }
-  if (/parking/i.test(words) && before.homes) {
-    const homes = before.homes.filter((home) => home.parking_spaces);
-    return { step: "Narrowing the homes", text: `${homes.length} of them have parking.`, change: { homes: renumber(homes), narrowed: ["Homes with parking only"] } };
+  if (/apartment/i.test(words) && before.homes) {
+    const homes = before.homes.filter((home) => home.house_category === "Apartment");
+    return { step: "Narrowing the homes", text: `${homes.length} of them are apartments.`, change: { homes: renumber(homes), narrowed: ["Apartment only"] } };
   }
   if (/compare|best/i.test(words) && before.homes) {
     return { text: before.homes.slice(0, 3).map((home, i) => `${i + 1}. **${home.address.split(",")[0]}**: ${money(home.price ?? 0)}, ${home.match_pct ?? 0}% match`).join("\n") };
   }
   if (/help/i.test(words)) return { text: "What matters most to you?", ask: ["A short trip to work", "A low price", "More space"] };
-  return { text: "This is a sample, so I only know a few answers. Try “up to $2,500”, “only homes with parking” or “compare the best three”." };
+  return { text: "This is a sample, so I only know a few answers. Try “up to $2,500”, “show only apartments” or “compare the best three”." };
 }
 
 const SUMMARY: Summary = {

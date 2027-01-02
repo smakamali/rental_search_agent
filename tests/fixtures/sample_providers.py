@@ -1,4 +1,4 @@
-"""Made-up answers from every paid service: listings, trip parsing, places, travel times and text comparison.
+"""Made-up answers from every paid service: listings, trips, places, travel times, routes, text comparison and the model.
 
 Nothing in here goes online. Two places are special: "Bowen Island, BC" cannot be searched and
 "Anmore, BC" has no homes. A trip to Hogwarts cannot be found.
@@ -16,6 +16,7 @@ from rental_search_agent.backends.apify_realtor_ca import ApifyRealtorCaBackend
 from rental_search_agent.backends.errors import SearchBackendError
 from rental_search_agent.models import GeocodedReference, Listing, ProximityRule, RentalSearchResponse
 from scripts.build_web_samples import RENT, SALE, _listing
+from tests.fixtures.sample_assistant import SampleAssistant, route
 
 WATERFRONT = (49.2858, -123.1115)
 _KM_PER_MINUTE = {"walking": 0.08, "transit": 0.35, "driving": 0.5}
@@ -87,6 +88,7 @@ def embed(texts, model=None) -> list[list[float]]:
 def sample_providers(delay: float = 0):
     """Use the made-up answers, in every thread. Gives the listing source, which records its calls."""
     backend = SampleBackend(delay)
+    model = (SampleAssistant(pace=min(delay, 0.05)), "sample")
     pkg = "rental_search_agent."
     with (
         patch(pkg + "adapter.get_search_backend", return_value=backend),
@@ -104,5 +106,8 @@ def sample_providers(delay: float = 0):
             side_effect=lambda olat, olon, dlat, dlon, mode: _trip((olat, olon), (dlat, dlon), mode),
         ),
         patch(pkg + "match_scoring.embed_texts", side_effect=embed),
+        patch(pkg + "worker.chat.get_llm_client_and_model", return_value=model),
+        patch(pkg + "listing_analysis.get_llm_client_and_model", return_value=model),
+        patch(pkg + "api.listings.route_to", side_effect=route),
     ):
         yield backend

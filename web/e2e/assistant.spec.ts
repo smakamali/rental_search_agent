@@ -36,10 +36,10 @@ test("a question is answered with a press, and a narrowed list says so", async (
   await panel(page).getByRole("button", { name: "A low price" }).click();
   await expect(page.getByRole("log")).toContainText("You answered: A low price");
   await expect(page.getByRole("log")).toContainText("This is a sample", { timeout: 8000 });
-  await say(page, "Show only homes with parking");
-  await expect(page.getByRole("log")).toContainText("of them have parking", { timeout: 8000 });
+  await say(page, "Show only apartments");
+  await expect(page.getByRole("log")).toContainText("of them are apartments", { timeout: 8000 });
   await close(page).click();
-  await expect(page.getByText("Narrowed by the assistant: homes with parking only.")).toBeVisible();
+  await expect(page.getByText("Narrowed by the assistant: apartment only.")).toBeVisible();
 });
 
 test("a message that fails is back in the box", async ({ page }) => {
