@@ -5,12 +5,14 @@ from __future__ import annotations
 import os
 
 import pytest
-from sqlalchemy import create_engine, text
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
+from rental_search_agent.api.app import create_app
 from rental_search_agent.db.engine import make_engine, make_sessions, migrate
-from rental_search_agent.db.models import Base
+from rental_search_agent.db.models import Base, Invite
 from rental_search_agent.service_settings import ServiceSettings
 
 DEFAULT_URL = "postgresql+psycopg://homes:homes@localhost:5433/homes_test"
@@ -79,3 +81,38 @@ def engine(_migrated):
 @pytest.fixture
 def sessions(engine):
     return make_sessions(engine)
+
+
+@pytest.fixture
+def invite(sessions):
+    """Adds or changes an invite: ``invite("a@x.com")``, ``invite("@x.com", "revoked")``."""
+
+    def add(entry: str, status: str = "active") -> None:
+        kind, value = ("domain", entry[1:]) if entry.startswith("@") else ("email", entry)
+        with sessions.begin() as db:
+            row = db.scalar(select(Invite).filter_by(kind=kind, value=value))
+            if row:
+                row.status = status
+            else:
+                db.add(Invite(kind=kind, value=value, status=status))
+
+    return add
+
+
+@pytest.fixture
+def app(settings, engine):
+    return create_app(settings, engine)
+
+
+@pytest.fixture
+def client_for(app, settings, invite):
+    """A browser signed in as someone."""
+
+    def sign_in(email: str, invited: bool = True) -> TestClient:
+        if invited:
+            invite(email)
+        client = TestClient(app, headers={"Origin": settings.public_origin})
+        assert client.post("/api/auth/dev", json={"email": email}).status_code == 204
+        return client
+
+    return sign_in

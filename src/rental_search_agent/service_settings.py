@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+from rental_search_agent.backends.base import SourcePermissions
 
 
 class StartupError(Exception):
@@ -76,3 +79,27 @@ class _Reader:
         if not value.isdecimal() or int(value) < least:
             raise StartupError(f"{name} must be a whole number, {least} or more.")
         return int(value)
+
+
+def check_startup(settings: ServiceSettings, permissions: SourcePermissions) -> None:
+    """Refuse settings that would expose the app, or its listings, by accident."""
+    address = urlsplit(settings.public_origin)
+    if not address.hostname or settings.public_origin != f"{address.scheme}://{address.netloc}":
+        raise StartupError("PUBLIC_ORIGIN must be an address without a path, such as https://homes.example.")
+    if settings.signup_mode == "public" and not permissions.licensed_for_public:
+        raise StartupError(
+            "SIGNUP_MODE=public needs a listing source licensed for public display. "
+            f"The current source, {permissions.attribution}, is not. Use SIGNUP_MODE=invite."
+        )
+    if not permissions.ai_text_allowed:
+        raise StartupError("This listing source does not allow AI use of its text. Running without it is not built yet.")
+    if settings.app_env == "local":
+        return
+    if settings.dev_sign_in:
+        raise StartupError("DEV_SIGN_IN lets anyone in as anyone. It works only with APP_ENV=local.")
+    if address.scheme != "https":
+        raise StartupError("PUBLIC_ORIGIN must start with https:// unless APP_ENV=local.")
+    if not settings.google_client_id:
+        raise StartupError("GOOGLE_SIGN_IN_CLIENT_ID is not set.")
+    if not settings.google_client_secret:
+        raise StartupError("GOOGLE_SIGN_IN_CLIENT_SECRET is not set.")
