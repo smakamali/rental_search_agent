@@ -428,14 +428,14 @@ def test_nothing_else_was_asked_for_once_the_homes_answer_it(go, source):
     assert done.view["asked"] is None and done.view["criteria"]["qualitative_preferences"] == "quiet"
 
 
-def test_searching_again_gets_new_homes_and_keeps_what_the_assistant_narrowed(go, source, sessions):
+def test_searching_again_gets_new_homes_for_exactly_what_the_form_says(go, source, sessions):
     first = go()
     with sessions.begin() as db:  # as if the assistant had searched from $1,000 up
         search = db.get(Search, first.search.id)
         search.state = json.loads(json.dumps(search.state).replace('\\"price_max\\"', '\\"price_min\\": 1000, \\"price_max\\"'))
     asked = len(source.calls)
     done = go(fresh=True)
-    assert len(source.calls) == asked + 1 and source.calls[-1].price_min == 1000
+    assert len(source.calls) == asked + 1 and source.calls[-1].price_min is None
     assert done.view["searched_at"] > first.view["searched_at"]
 
 

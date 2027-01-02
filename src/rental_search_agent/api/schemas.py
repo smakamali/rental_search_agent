@@ -241,6 +241,8 @@ class SearchView(BaseModel):
     narrowed: list[str] = Field(description="What the assistant narrowed the homes by that the criteria do not say.")
     conversation: list[ChatItem]
     unsent: str | None = Field(description="A message that got no answer, to put back in the input.")
+    defaults: Criteria | None = Field(description="What a search that was never run starts with.")
+    budgets: dict[ListingType, float | None] = Field(description="The default budget for renting and for buying.")
 
 
 class SearchSummary(BaseModel):
@@ -251,6 +253,26 @@ class SearchSummary(BaseModel):
     home_count: int | None
     expired: bool
     updated_at: datetime
+
+
+class Usage(BaseModel):
+    kind: Literal["city_search", "ranking", "chat_message", "summary", "route"]
+    used: int
+    limit: int
+
+
+class Account(BaseModel):
+    email: str
+    name: str
+    defaults: Criteria | None
+    usage: list[Usage] = Field(description="Since midnight.")
+
+
+class Look(BaseModel):
+    """How someone likes to see their homes."""
+
+    view: Literal["map", "scorecard"] | None = None
+    pin_label: Literal["rank", "price", "match"] | None = None
 
 
 class SearchChange(BaseModel):

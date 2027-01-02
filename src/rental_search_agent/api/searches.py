@@ -21,6 +21,7 @@ from rental_search_agent.api.schemas import (
     SearchView,
 )
 from rental_search_agent.db import searches as store
+from rental_search_agent.db.preferences import defaults_of
 from rental_search_agent.db.runs import delete_search, start_chat, start_run
 
 router = APIRouter(prefix="/api")
@@ -50,7 +51,8 @@ def create_search(user: Invited, db: Db) -> NewSearch:
 def get_search(search_id: str, user: Invited, db: Db) -> SearchView:
     search = store.open_search(db, user.id, parse_id(search_id), datetime.now(timezone.utc))
     active = store.active_run(db, search.id)
-    view = views.search_view(search, active, store.asked_for(db, search), store.unsent(db, search))
+    asked, unsent, defaults = store.asked_for(db, search), store.unsent(db, search), defaults_of(db, user.id)
+    view = views.search_view(search, active, asked, unsent, defaults)
     db.commit()
     return view
 

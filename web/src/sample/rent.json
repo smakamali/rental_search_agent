@@ -10,6 +10,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Corner suite on the second floor with a deep west-facing balcony, a gas range and a full-size washer and dryer. Pets allowed. One parking stall.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 815 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,650 ≤ $2,900",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-1",
   "latitude": 49.2578,
@@ -199,6 +213,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Split two-bedroom plan on the eleventh floor with a balcony. Pets allowed. Parking and a storage locker are included.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 790 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,580 ≤ $2,900",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-2",
   "latitude": 49.2402,
@@ -386,6 +414,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Newer concrete building with a gym and a wide, west-facing balcony looking toward the city. Underground parking.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 842 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,790 ≤ $2,900",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-4",
   "latitude": 49.265,
@@ -575,6 +617,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Quiet garden-side suite with air conditioning and a large covered balcony, west-facing. The building does not allow pets.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 870 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,850 ≤ $2,900",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-10",
   "latitude": 49.2352,
@@ -764,6 +820,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "The same building on the twenty-first floor. North-facing, with a balcony and a flex room for a desk.",
   "has_den": true,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 905 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,890 ≤ $2,900",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-5",
   "latitude": 49.265,
@@ -953,6 +1023,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Top-floor character suite with original fir floors, a small balcony and morning light. East-facing. Cats OK.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 760 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,895 ≤ $2,900",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-3",
   "latitude": 49.2612,
@@ -1142,6 +1222,12 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Main floor of a house, six blocks from the beach, with a shared back garden. West-facing. Dogs OK.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms.",
+    "title": "Meets your space needs"
+   }
+  ],
   "house_category": "House",
   "id": "sample-rent-8",
   "latitude": 49.268,
@@ -1331,6 +1417,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Bright south-facing suite across from the park, with a balcony. Heat and hot water are included. Pets allowed.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 805 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,500 ≤ $2,900",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-7",
   "latitude": 49.2262,
@@ -1520,6 +1616,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Detached laneway house with its own entrance and a small fenced patio. Pet-friendly.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,400 ≤ $2,900",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "House",
   "id": "sample-rent-9",
   "latitude": 49.2797,
@@ -1707,6 +1813,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Ground-floor suite with a south-facing patio. Parking is not available with this home.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 768 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,450 ≤ $2,900",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-6",
   "latitude": 49.265,
@@ -1896,6 +2012,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Older, well-kept building with large rooms, an east-facing balcony and shared laundry on each floor.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 830 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$2,350 ≤ $2,900",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-rent-11",
   "latitude": 49.2185,
@@ -2085,6 +2211,7 @@
   "brokerage_name": "Sample Brokerage",
   "description": null,
   "has_den": null,
+  "highlights": [],
   "house_category": "Apartment",
   "id": "sample-rent-12",
   "latitude": null,

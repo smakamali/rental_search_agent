@@ -20,6 +20,44 @@
         "title": "AccessAnswer",
         "type": "object"
       },
+      "Account": {
+        "properties": {
+          "defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "usage": {
+            "description": "Since midnight.",
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "title": "Usage",
+            "type": "array"
+          }
+        },
+        "required": [
+          "email",
+          "name",
+          "defaults",
+          "usage"
+        ],
+        "title": "Account",
+        "type": "object"
+      },
       "ActiveRun": {
         "properties": {
           "action": {
@@ -642,6 +680,44 @@
         "title": "Home",
         "type": "object"
       },
+      "Look": {
+        "description": "How someone likes to see their homes.",
+        "properties": {
+          "pin_label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rank",
+                  "price",
+                  "match"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin Label"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "enum": [
+                  "map",
+                  "scorecard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View"
+          }
+        },
+        "title": "Look",
+        "type": "object"
+      },
       "Me": {
         "properties": {
           "access": {
@@ -1091,6 +1167,12 @@
           },
           "criteria": {
             "$ref": "#/components/schemas/RequestedCriteria"
+          },
+          "fresh": {
+            "default": false,
+            "description": "Get new listings even when the criteria are the same.",
+            "title": "Fresh",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1189,6 +1271,36 @@
         "title": "ScoreComponents",
         "type": "object"
       },
+      "SearchChange": {
+        "properties": {
+          "saved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "SearchChange",
+        "type": "object"
+      },
       "SearchSummary": {
         "properties": {
           "criteria": {
@@ -1214,6 +1326,21 @@
             "title": "Id",
             "type": "string"
           },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -1222,6 +1349,8 @@
         },
         "required": [
           "id",
+          "title",
+          "saved",
           "criteria",
           "home_count",
           "expired",
@@ -1253,6 +1382,27 @@
             ],
             "description": "What was asked for last, when the homes do not answer it yet."
           },
+          "budgets": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "The default budget for renting and for buying.",
+            "propertyNames": {
+              "enum": [
+                "for_rent",
+                "for_sale"
+              ]
+            },
+            "title": "Budgets",
+            "type": "object"
+          },
           "can_rerank": {
             "description": "False when any change needs new listings.",
             "title": "Can Rerank",
@@ -1268,6 +1418,17 @@
           "criteria": {
             "$ref": "#/components/schemas/Criteria",
             "description": "What the homes were searched with."
+          },
+          "defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a search that was never run starts with."
           },
           "expired": {
             "title": "Expired",
@@ -1325,6 +1486,10 @@
             "description": "Why the homes should be ranked again.",
             "title": "Needs"
           },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
           "searched_at": {
             "anyOf": [
               {
@@ -1337,6 +1502,17 @@
             ],
             "description": "When these homes were fetched.",
             "title": "Searched At"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "unsent": {
             "anyOf": [
@@ -1364,6 +1540,8 @@
         },
         "required": [
           "id",
+          "title",
+          "saved",
           "version",
           "criteria",
           "asked",
@@ -1377,7 +1555,9 @@
           "searched_at",
           "narrowed",
           "conversation",
-          "unsent"
+          "unsent",
+          "defaults",
+          "budgets"
         ],
         "title": "SearchView",
         "type": "object"
@@ -1491,6 +1671,36 @@
         ],
         "title": "TripRequest",
         "type": "object"
+      },
+      "Usage": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "city_search",
+              "ranking",
+              "chat_message",
+              "summary",
+              "route"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "used",
+          "limit"
+        ],
+        "title": "Usage",
+        "type": "object"
       }
     }
   },
@@ -1526,6 +1736,135 @@
           }
         },
         "summary": "Ask For Access"
+      }
+    },
+    "/api/account": {
+      "delete": {
+        "operationId": "remove_account_api_account_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Remove Account"
+      },
+      "get": {
+        "operationId": "get_account_api_account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Account"
+      }
+    },
+    "/api/account/defaults": {
+      "delete": {
+        "operationId": "clear_defaults_api_account_defaults_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Clear Defaults"
+      },
+      "put": {
+        "operationId": "save_defaults_api_account_defaults_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestedCriteria"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Save Defaults"
+      }
+    },
+    "/api/account/look": {
+      "patch": {
+        "description": "Remembered for the next device. This one has its cookies.",
+        "operationId": "change_look_api_account_look_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Look"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Change Look"
       }
     },
     "/api/auth/dev": {
@@ -1826,6 +2165,36 @@
       }
     },
     "/api/searches/{search_id}": {
+      "delete": {
+        "operationId": "remove_search_api_searches__search_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Remove Search"
+      },
       "get": {
         "operationId": "get_search_api_searches__search_id__get",
         "parameters": [
@@ -1862,6 +2231,108 @@
           }
         },
         "summary": "Get Search"
+      },
+      "patch": {
+        "description": "Name it, or keep it at the top of the list. The homes stay as they are.",
+        "operationId": "change_search_api_searches__search_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Change Search"
+      }
+    },
+    "/api/searches/{search_id}/export": {
+      "get": {
+        "description": "Costs nothing: only summaries that were already written are in it.",
+        "operationId": "export_homes_api_searches__search_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "match",
+              "enum": [
+                "match",
+                "price",
+                "commute"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Export Homes"
       }
     },
     "/api/searches/{search_id}/listings/{listing_id}/route": {

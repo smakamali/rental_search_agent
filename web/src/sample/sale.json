@@ -10,6 +10,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Corner two-bedroom in a small building, with a west-facing balcony and a new roof. Pets allowed.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 842 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$879,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-1",
   "latitude": 49.263,
@@ -199,6 +213,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "High-floor home in a newer concrete tower, with a balcony and views toward the city. Pets allowed.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 820 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$799,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (2).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-3",
   "latitude": 49.2668,
@@ -386,6 +414,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Renovated suite with a wide, west-facing balcony, one parking stall and a storage locker.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 880 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$815,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-2",
   "latitude": 49.229,
@@ -575,6 +617,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Garden-level home with air conditioning and a covered balcony, west-facing.",
   "has_den": true,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 905 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-5",
   "latitude": 49.2335,
@@ -764,6 +816,20 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Compact two-bedroom close to the port, sold with one parking stall. Pet-friendly.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$725,000 ≤ $1,000,000",
+    "title": "Within budget"
+   },
+   {
+    "body": "Parking is listed (Yes).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-6",
   "latitude": 49.285,
@@ -951,6 +1017,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Top-floor suite with original floors, tall windows and a small balcony. East-facing. Cats OK.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 795 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$949,000 ≤ $1,000,000",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-4",
   "latitude": 49.259,
@@ -1140,6 +1216,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Half duplex with a west-facing deck, a garage and a fenced garden. Pets allowed.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "3 bedrooms, 1,380 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "Parking is listed (2).",
+    "title": "Parking"
+   }
+  ],
   "house_category": "Duplex",
   "id": "sample-sale-8",
   "latitude": 49.244,
@@ -1329,6 +1415,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Well-kept older suite with large rooms, a balcony and a shared garden.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 865 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$689,000 ≤ $1,000,000",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-7",
   "latitude": 49.222,
@@ -1516,6 +1612,16 @@
   "brokerage_name": "Sample Brokerage",
   "description": "Second-floor suite above the shops, with a balcony facing south.",
   "has_den": null,
+  "highlights": [
+   {
+    "body": "2 bedrooms, 812 sq ft.",
+    "title": "Meets your space needs"
+   },
+   {
+    "body": "$768,000 ≤ $1,000,000",
+    "title": "Within budget"
+   }
+  ],
   "house_category": "Apartment",
   "id": "sample-sale-9",
   "latitude": 49.2812,
@@ -1705,6 +1811,7 @@
   "brokerage_name": "Sample Brokerage",
   "description": null,
   "has_den": null,
+  "highlights": [],
   "house_category": "Apartment",
   "id": "sample-sale-10",
   "latitude": 49.248,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Mapping
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Request, Response
@@ -13,6 +14,7 @@ from fastapi.responses import RedirectResponse
 from rental_search_agent.api.deps import Db, ProblemError, Settings, SignedIn, session_cookie
 from rental_search_agent.api.schemas import AccessAnswer, DevSignIn, Me
 from rental_search_agent.db.access import SESSION_DAYS, access_for, request_access, sign_in, sign_out
+from rental_search_agent.db.preferences import look_of
 from rental_search_agent.service_settings import ServiceSettings
 
 logger = logging.getLogger(__name__)
@@ -40,7 +42,14 @@ def safe_next(raw: str | None) -> str:
     return raw if raw and _OUR_PAGE.fullmatch(raw) else "/search"
 
 
-def _start_session(response: Response, settings: ServiceSettings, token: str) -> None:
+# The pages read and write these themselves, in web/src/lib/workspace-state.ts.
+_LOOK = {"view": "hs_view", "pin_label": "hs_pins"}
+
+
+def _start_session(response: Response, settings: ServiceSettings, token: str, look: Mapping[str, str]) -> None:
+    """``look`` is how this person likes to see things, so that a new device opens the same way."""
+    for name, value in look.items():
+        response.set_cookie(_LOOK[name], value, max_age=31536000, secure=settings.app_env != "local", samesite="lax")
     response.set_cookie(
         session_cookie(settings),
         token,
@@ -49,6 +58,10 @@ def _start_session(response: Response, settings: ServiceSettings, token: str) ->
         secure=settings.app_env != "local",
         samesite="lax",
     )
+
+
+def forget_session(response: Response, settings: ServiceSettings) -> None:
+    response.delete_cookie(session_cookie(settings), secure=settings.app_env != "local", httponly=True, samesite="lax")
 
 
 @router.get("/auth/google", include_in_schema=False)
@@ -75,37 +88,38 @@ async def from_google(request: Request, settings: Settings):
     if claims.get("email_verified") is not True:
         return RedirectResponse(settings.public_origin + "/?problem=email_unverified")
 
-    def save() -> str:
+    def save() -> tuple[str, dict[str, str]]:
         with request.app.state.sessions.begin() as db:
-            return sign_in(
+            token = sign_in(
                 db,
                 sub=claims["sub"],
                 email=claims["email"],
                 name=claims.get("name") or "",
                 picture_url=claims.get("picture") or "",
             )
+            return token, look_of(db, claims["sub"])
 
-    token = await run_in_threadpool(save)
+    token, look = await run_in_threadpool(save)
     response = RedirectResponse(settings.public_origin + safe_next(request.session.pop("next", None)))
-    _start_session(response, settings, token)
+    _start_session(response, settings, token, look)
     return response
 
 
 @dev_router.post("/auth/dev", status_code=204)
 def local_sign_in(body: DevSignIn, response: Response, db: Db, settings: Settings) -> None:
     """Sign in with any email. Exists only on a developer's own computer."""
-    token = sign_in(db, sub=f"dev:{body.email.lower()}", email=body.email)
+    sub = f"dev:{body.email.lower()}"
+    token, look = sign_in(db, sub=sub, email=body.email), look_of(db, sub)
     db.commit()
-    _start_session(response, settings, token)
+    _start_session(response, settings, token, look)
 
 
 @router.post("/auth/sign-out", status_code=204)
 def end_session(request: Request, response: Response, db: Db, settings: Settings) -> None:
-    name = session_cookie(settings)
-    if token := request.cookies.get(name):
+    if token := request.cookies.get(session_cookie(settings)):
         sign_out(db, token)
         db.commit()
-    response.delete_cookie(name, secure=settings.app_env != "local", httponly=True, samesite="lax")
+    forget_session(response, settings)
 
 
 @router.get("/me")

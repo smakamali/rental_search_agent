@@ -62,34 +62,34 @@ def criteria_after(before: Mapping[str, Any], old: list[dict], new: list[dict], 
                 trip_words, rules = str(arguments.get("proximity_text") or ""), result.get("rules") or []
             elif name == "enrich_listings_with_proximity":
                 if trip_words:
-                    _set(after, proximity_preferences=trip_words)
+                    fit(after, proximity_preferences=trip_words)
             elif name == "filter_listings":
                 changed = True
                 named |= {field: arguments[tool] for field, tool in _LIMITS.items() if arguments.get(tool) is not None}
                 if "proximity_rules" in arguments:
                     wanted = arguments["proximity_rules"] or []
                     if not wanted:
-                        _set(after, proximity_preferences="")
+                        fit(after, proximity_preferences="")
                     elif _same_trips(wanted) != _same_trips(rules):
-                        _set(after, proximity_preferences=_in_words(wanted))
+                        fit(after, proximity_preferences=_in_words(wanted))
                         rules = wanted
             elif name == "score_listings_by_preferences":
                 changed = True
                 words = str(arguments.get("preferences_text") or "")
                 if wishes := qualitative_from_preferences_text(words):
-                    _set(after, qualitative_preferences=wishes)
+                    fit(after, qualitative_preferences=wishes)
                 if facing := chat_direction_override(words, arguments.get("preferred_directions")):
-                    _set(after, preferred_directions=facing)
+                    fit(after, preferred_directions=facing)
     if searched or changed:
         filters = get_last_rental_search_filters([*old, *new]) or {}
         if searched:
-            _set(after, listing_type=filters.get("listing_type") or "for_rent")
-            _set(after, cities=_cities(filters, before.get("cities") or []))
+            fit(after, listing_type=filters.get("listing_type") or "for_rent")
+            fit(after, cities=_cities(filters, before.get("cities") or []))
         for field, tool in _LIMITS.items():
             # The model can lift a limit without naming it, so only one that every home obeys counts.
             options = ([named[field]] if field in named else []) + ([] if searched else [before.get(field)])
             obeyed = [value for value in options if _all_obey(homes, tool, value)]
-            _set(after, **{field: obeyed[0] if obeyed else _limit(filters.get(tool))})
+            fit(after, **{field: obeyed[0] if obeyed else _limit(filters.get(tool))})
     return after
 
 
@@ -177,7 +177,7 @@ def _object(text: Any) -> dict:
 # --- Fitting it to the form -----------------------------------------------
 
 
-def _set(criteria: dict[str, Any], **change: Any) -> None:
+def fit(criteria: dict[str, Any], **change: Any) -> None:
     """Change one field, unless the form could not hold the value."""
     try:
         fitted = RequestedCriteria.model_validate({**criteria, **change})

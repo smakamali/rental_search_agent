@@ -68,7 +68,13 @@ def home_from_listing(listing: dict) -> Home:
     )
 
 
-def search_view(search: Search, active_run: Run | None, asked: dict | None, unsent: dict | None) -> SearchView:
+def search_view(
+    search: Search,
+    active_run: Run | None,
+    asked: dict | None,
+    unsent: dict | None,
+    defaults: tuple[Criteria | None, dict[str, float | None]],
+) -> SearchView:
     state = state_from_json(search.state)
     searched = state.fetched_prefs is not None
     return SearchView(
@@ -92,6 +98,8 @@ def search_view(search: Search, active_run: Run | None, asked: dict | None, unse
         narrowed=narrowed_by(state.messages, state.display_list) if searched else [],
         conversation=conversation(state.messages, search.chat_notes),
         unsent=unsent and unsent.get("text"),
+        defaults=defaults[0],
+        budgets=defaults[1],
     )
 
 

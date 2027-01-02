@@ -21,6 +21,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Account */
+        get: operations["get_account_api_account_get"];
+        put?: never;
+        post?: never;
+        /** Remove Account */
+        delete: operations["remove_account_api_account_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Defaults */
+        put: operations["save_defaults_api_account_defaults_put"];
+        post?: never;
+        /** Clear Defaults */
+        delete: operations["clear_defaults_api_account_defaults_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Look
+         * @description Remembered for the next device. This one has its cookies.
+         */
+        patch: operations["change_look_api_account_look_patch"];
+        trace?: never;
+    };
     "/api/auth/dev": {
         parameters: {
             query?: never;
@@ -175,6 +231,91 @@ export interface paths {
         get: operations["get_search_api_searches__search_id__get"];
         put?: never;
         post?: never;
+        /** Remove Search */
+        delete: operations["remove_search_api_searches__search_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Search
+         * @description Name it, or keep it at the top of the list. The homes stay as they are.
+         */
+        patch: operations["change_search_api_searches__search_id__patch"];
+        trace?: never;
+    };
+    "/api/searches/{search_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Homes
+         * @description Costs nothing: only summaries that were already written are in it.
+         */
+        get: operations["export_homes_api_searches__search_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/searches/{search_id}/listings/{listing_id}/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Route
+         * @description How to get there when leaving now. Asked from Google each time, as it may not be stored.
+         */
+        post: operations["get_route_api_searches__search_id__listings__listing_id__route_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/searches/{search_id}/listings/{listing_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Summary
+         * @description The summary, if there is one that still fits. Otherwise a run that is writing it: ask again when it ends.
+         */
+        post: operations["get_summary_api_searches__search_id__listings__listing_id__summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/searches/{search_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Message
+         * @description Queue a message for the assistant. Its answer comes as the events of the run.
+         */
+        post: operations["send_message_api_searches__search_id__messages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -213,18 +354,66 @@ export interface components {
              */
             access: "invited" | "requested" | "none" | "revoked";
         };
+        /** Account */
+        Account: {
+            defaults: components["schemas"]["Criteria"] | null;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+            /**
+             * Usage
+             * @description Since midnight.
+             */
+            usage: components["schemas"]["Usage"][];
+        };
         /** ActiveRun */
         ActiveRun: {
             /**
              * Action
              * @enum {string}
              */
-            action: "search" | "rerank";
+            action: "search" | "rerank" | "chat";
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /**
+             * Message
+             * @description What was sent to the assistant.
+             */
+            message: string | null;
+        };
+        /**
+         * ChatItem
+         * @description One thing in the conversation. A note says what the assistant changed in the search.
+         */
+        ChatItem: {
+            /**
+             * Answer
+             * @description Null while a question waits.
+             */
+            answer?: string[] | null;
+            /**
+             * Choices
+             * @default []
+             */
+            choices: string[];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "user" | "assistant" | "question" | "note";
+            /**
+             * Multiple
+             * @default false
+             */
+            multiple: boolean;
+            /** Text */
+            text: string;
         };
         /** ChecklistItem */
         ChecklistItem: {
@@ -294,6 +483,13 @@ export interface components {
             /** Google Sign In */
             google_sign_in: boolean;
         };
+        /** Highlight */
+        Highlight: {
+            /** Body */
+            body: string;
+            /** Title */
+            title: string;
+        };
         /**
          * Home
          * @description One home. Only what the screens show: agent names and phone numbers stay here.
@@ -311,6 +507,11 @@ export interface components {
             brokerage_name: string | null;
             /** Description */
             description: string | null;
+            /**
+             * Highlights
+             * @description What speaks for it, from the criteria it meets.
+             */
+            highlights: components["schemas"]["Highlight"][];
             /** House Category */
             house_category: string | null;
             /** Id */
@@ -358,6 +559,16 @@ export interface components {
             /** Url */
             url: string;
         };
+        /**
+         * Look
+         * @description How someone likes to see their homes.
+         */
+        Look: {
+            /** Pin Label */
+            pin_label?: ("rank" | "price" | "match") | null;
+            /** View */
+            view?: ("map" | "scorecard") | null;
+        };
         /** Me */
         Me: {
             /**
@@ -371,6 +582,23 @@ export interface components {
             name: string;
             /** Picture Url */
             picture_url: string;
+        };
+        /**
+         * Message
+         * @description Something for the assistant: words, or what was chosen from its question.
+         */
+        Message: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * Question Id
+             * @description The question this answers.
+             */
+            question_id?: string | null;
+            /** Selected */
+            selected?: string[] | null;
+            /** Text */
+            text?: string | null;
         };
         /** NewRun */
         NewRun: {
@@ -449,6 +677,34 @@ export interface components {
             /** Require Den */
             require_den: boolean;
         };
+        /** Route */
+        Route: {
+            /** Minutes */
+            minutes: number;
+            /** Parts */
+            parts: components["schemas"]["RoutePart"][];
+        };
+        /** RoutePart */
+        RoutePart: {
+            /** From Stop */
+            from_stop: string | null;
+            /** Line */
+            line: string | null;
+            /** Minutes */
+            minutes: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "walk" | "transit" | "drive" | "wait";
+            /**
+             * Path
+             * @description Encoded polylines, one after the other.
+             */
+            path: string[];
+            /** To Stop */
+            to_stop: string | null;
+        };
         /** RunRequest */
         RunRequest: {
             /**
@@ -463,6 +719,12 @@ export interface components {
              */
             base_version: number;
             criteria: components["schemas"]["RequestedCriteria"];
+            /**
+             * Fresh
+             * @description Get new listings even when the criteria are the same.
+             * @default false
+             */
+            fresh: boolean;
         };
         /** ScoreBreakdown */
         ScoreBreakdown: {
@@ -483,6 +745,13 @@ export interface components {
             /** Structural */
             structural: number | null;
         };
+        /** SearchChange */
+        SearchChange: {
+            /** Saved */
+            saved?: boolean | null;
+            /** Title */
+            title?: string | null;
+        };
         /** SearchSummary */
         SearchSummary: {
             criteria: components["schemas"]["Criteria"];
@@ -495,6 +764,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Saved */
+            saved: boolean;
+            /** Title */
+            title: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -507,12 +780,23 @@ export interface components {
             /** @description What was asked for last, when the homes do not answer it yet. */
             asked: components["schemas"]["Criteria"] | null;
             /**
+             * Budgets
+             * @description The default budget for renting and for buying.
+             */
+            budgets: {
+                [key: string]: number | null;
+            };
+            /**
              * Can Rerank
              * @description False when any change needs new listings.
              */
             can_rerank: boolean;
+            /** Conversation */
+            conversation: components["schemas"]["ChatItem"][];
             /** @description What the homes were searched with. */
             criteria: components["schemas"]["Criteria"];
+            /** @description What a search that was never run starts with. */
+            defaults: components["schemas"]["Criteria"] | null;
             /** Expired */
             expired: boolean;
             /**
@@ -531,14 +815,54 @@ export interface components {
              */
             id: string;
             /**
+             * Narrowed
+             * @description What the assistant narrowed the homes by that the criteria do not say.
+             */
+            narrowed: string[];
+            /**
              * Needs
              * @description Why the homes should be ranked again.
              */
             needs: ("ranking" | "trips") | null;
+            /** Saved */
+            saved: boolean;
+            /**
+             * Searched At
+             * @description When these homes were fetched.
+             */
+            searched_at: string | null;
+            /** Title */
+            title: string | null;
+            /**
+             * Unsent
+             * @description A message that got no answer, to put back in the input.
+             */
+            unsent: string | null;
             /** Version */
             version: number;
             /** Warnings */
             warnings: string[];
+        };
+        /**
+         * Summary
+         * @description Written by the model.
+         */
+        Summary: {
+            /** Gaps */
+            gaps: string[];
+            /** Matches */
+            matches: string[];
+            /** Text */
+            text: string;
+        };
+        /** SummaryAnswer */
+        SummaryAnswer: {
+            /**
+             * Run Id
+             * @description The run that is writing it.
+             */
+            run_id: string | null;
+            summary: components["schemas"]["Summary"] | null;
         };
         /** Trip */
         Trip: {
@@ -546,6 +870,26 @@ export interface components {
             distance_km: number | null;
             /** Duration Min */
             duration_min: number | null;
+        };
+        /** TripRequest */
+        TripRequest: {
+            /**
+             * Trip
+             * @description A key of ``Home.proximity``: "place|mode".
+             */
+            trip: string;
+        };
+        /** Usage */
+        Usage: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "city_search" | "ranking" | "chat_message" | "summary" | "route";
+            /** Limit */
+            limit: number;
+            /** Used */
+            used: number;
         };
     };
     responses: never;
@@ -573,6 +917,151 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AccessAnswer"];
                 };
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_account_api_account_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_account_api_account_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_defaults_api_account_defaults_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestedCriteria"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clear_defaults_api_account_defaults_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_look_api_account_look_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Look"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description A problem */
             default: {
@@ -870,6 +1359,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchView"];
+                };
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_search_api_searches__search_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_search_api_searches__search_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_homes_api_searches__search_id__export_get: {
+        parameters: {
+            query: {
+                format: "csv" | "xlsx";
+                sort?: "match" | "price" | "commute";
+            };
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_route_api_searches__search_id__listings__listing_id__route_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+                listing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Route"];
+                };
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_summary_api_searches__search_id__listings__listing_id__summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+                listing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryAnswer"];
+                };
+            };
+            /** @description A problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_message_api_searches__search_id__messages_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Message"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewRun"];
                 };
             };
             /** @description A problem */

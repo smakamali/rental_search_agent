@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Literal
+from uuid import UUID
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from rental_search_agent.db.models import AuthSession, Invite, User
+from rental_search_agent.db.models import AuthSession, Invite, Search, User
+from rental_search_agent.db.runs import delete_search
 
 Access = Literal["invited", "requested", "none", "revoked"]
 SESSION_DAYS = 30
@@ -82,6 +84,15 @@ def sign_in(db: Session, *, sub: str, email: str, name: str = "", picture_url: s
     expires = func.now() + timedelta(days=SESSION_DAYS)
     db.add(AuthSession(token_hash=_hash(token), user_id=user_id, expires_at=expires))
     return token
+
+
+def delete_account(db: Session, user_id: UUID, now: datetime) -> None:
+    """Delete someone and all that is theirs. Their use stays, without them, and so does their invite."""
+    searches = select(Search.id).where(Search.user_id == user_id).order_by(Search.id)
+    for search_id in db.scalars(searches).all():
+        delete_search(db, user_id, search_id, now)
+    db.flush()
+    db.execute(delete(User).where(User.id == user_id))
 
 
 def user_for_token(db: Session, token: str) -> User | None:

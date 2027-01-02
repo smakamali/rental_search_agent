@@ -22,7 +22,7 @@ def test_samples_have_the_real_shape(name, kind, count):
     homes = _load(name)
     assert len(homes) == count
     for i, home in enumerate(homes):
-        assert set(home) == set(Listing.model_fields) | {"rank", "match_pct"}
+        assert set(home) == set(Listing.model_fields) | {"rank", "match_pct", "highlights"}
         Listing.model_validate(home)
         Home.model_validate(home)
         assert home["listing_type"] == kind and home["rank"] == i + 1
