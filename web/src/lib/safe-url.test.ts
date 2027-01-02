@@ -19,3 +19,14 @@ test.each([
   ["https://www.realtor.ca/a.jpg", false],
   [null, false],
 ])("photo %s", (raw, ok) => expect(photoUrl(raw) !== null).toBe(ok));
+
+test("links still work on browsers without URL.parse", () => {
+  const { parse } = URL;
+  Object.assign(URL, { parse: undefined });
+  try {
+    expect(listingUrl("https://www.realtor.ca/x")).toBe("https://www.realtor.ca/x");
+    expect(listingUrl("not a link")).toBeNull();
+  } finally {
+    Object.assign(URL, { parse });
+  }
+});

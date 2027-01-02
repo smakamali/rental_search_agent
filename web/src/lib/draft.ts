@@ -36,18 +36,20 @@ export function plannedAction(draft: Criteria, view: SearchView): "none" | "sear
 }
 
 export interface Problem {
-  field: "cities" | "min_bedrooms" | "max_bedrooms";
+  field: "cities" | "budget_max" | "min_bedrooms" | "max_bedrooms" | "min_sqft";
   message: string;
 }
 
-export function draftProblems({ cities, min_bedrooms, max_bedrooms }: Criteria): Problem[] {
+export function draftProblems({ cities, budget_max, min_bedrooms, max_bedrooms, min_sqft }: Criteria): Problem[] {
   const problems: Problem[] = [];
   if (!cities.length) problems.push({ field: "cities", message: "Choose at least one city." });
   if (cities.length > MAX_CITIES) problems.push({ field: "cities", message: `Choose ${MAX_CITIES} cities or fewer.` });
+  if (Number.isNaN(budget_max)) problems.push({ field: "budget_max", message: "Enter an amount, such as 2,900." });
   if (min_bedrooms === null) problems.push({ field: "min_bedrooms", message: "Choose the fewest bedrooms you need." });
   if (min_bedrooms !== null && max_bedrooms !== null && max_bedrooms < min_bedrooms) {
     problems.push({ field: "max_bedrooms", message: "The most bedrooms is less than the fewest." });
   }
+  if (Number.isNaN(min_sqft)) problems.push({ field: "min_sqft", message: "Enter a size, such as 750." });
   return problems;
 }
 
@@ -64,7 +66,7 @@ export function summarize({ listing_type, cities, budget_max, min_bedrooms }: Cr
   if (!cities.length) return "Choose where to search";
   return [
     `${listing_type === "for_rent" ? "Rent" : "Buy"} in ${citiesLabel(cities)}`,
-    budget_max !== null && `up to ${money(budget_max)}`,
+    budget_max !== null && !Number.isNaN(budget_max) && `up to ${money(budget_max)}`,
     min_bedrooms !== null && bedroomsLabel(min_bedrooms).replace("Studio", "studio"),
   ]
     .filter(Boolean)

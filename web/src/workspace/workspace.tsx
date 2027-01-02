@@ -1,14 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { type SearchView, useSearchClient } from "@/api/client";
 import { DetailsPanel } from "@/details/details-panel";
 import { useDetails } from "@/details/use-details";
 import { startDraft } from "@/lib/draft";
 import { sortHomes } from "@/lib/sort";
 import { useIsLaptop } from "@/lib/use-is-laptop";
-import { COOKIES, type PinLabel, type View, workspaceReducer } from "@/lib/workspace-state";
+import { COOKIES, PIN_LABELS, type PinLabel, type View, VIEWS, workspaceReducer } from "@/lib/workspace-state";
 import { MapView } from "@/map-view/map-view";
 import { Scorecard } from "@/scorecard/scorecard";
 import { SearchForm } from "@/search-form/search-form";
@@ -27,6 +27,8 @@ interface Remembered {
 const remember = (name: string, value: string) => {
   document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
 };
+
+const remembered = (name: string) => document.cookie.split("; ").find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);
 
 export function Workspace({ id, ...remembered }: { id: string } & Remembered) {
   const client = useSearchClient();
@@ -65,6 +67,14 @@ function OpenSearch({ search, view, pinLabel }: { search: SearchView } & Remembe
   const setPinLabel = useCallback((next: PinLabel) => {
     remember(COOKIES.pinLabel, next);
     dispatch({ type: "setPinLabel", pinLabel: next });
+  }, []);
+
+  // Next keeps this page, state and all, while another search is open, and the choice may be changed there.
+  useLayoutEffect(() => {
+    const view = VIEWS.find((value) => value === remembered(COOKIES.view));
+    const pinLabel = PIN_LABELS.find((value) => value === remembered(COOKIES.pinLabel));
+    if (view) dispatch({ type: "setView", view });
+    if (pinLabel) dispatch({ type: "setPinLabel", pinLabel });
   }, []);
 
   const covered = openId !== null && !laptop; // details fill a phone

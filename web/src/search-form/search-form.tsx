@@ -59,6 +59,8 @@ function Fields({ draft, onDraft, view, running, onRun, stacked = false }: Searc
   const where = useRef<HTMLButtonElement>(null);
   const leastBedrooms = useRef<HTMLButtonElement>(null);
   const mostBedrooms = useRef<HTMLButtonElement>(null);
+  const budget = useRef<HTMLInputElement>(null);
+  const leastSize = useRef<HTMLInputElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const edit = (change: Partial<Omit<Criteria, "listing_type">>) => onDraft(editDraft(draft, change));
 
@@ -74,7 +76,7 @@ function Fields({ draft, onDraft, view, running, onRun, stacked = false }: Searc
     const found = draftProblems(criteria);
     setProblems(found);
     if (!found.length) return onRun(criteria, action);
-    const field = { cities: where, min_bedrooms: leastBedrooms, max_bedrooms: mostBedrooms }[found[0].field];
+    const field = { cities: where, budget_max: budget, min_bedrooms: leastBedrooms, max_bedrooms: mostBedrooms, min_sqft: leastSize }[found[0].field];
     (field.current ?? more.current)?.focus(); // More may be closed
   }
 
@@ -99,6 +101,7 @@ function Fields({ draft, onDraft, view, running, onRun, stacked = false }: Searc
         </Disclosure>
         <NumberField
           key={criteria.listing_type}
+          ref={budget}
           label={`${priceWord(criteria.listing_type)} up to`}
           unit="$"
           wide={stacked}
@@ -114,7 +117,7 @@ function Fields({ draft, onDraft, view, running, onRun, stacked = false }: Searc
           options={BEDROOMS}
         />
         <Disclosure label="More" summary={moreCount(criteria) ? `${moreCount(criteria)} set` : undefined} inline={stacked} ref={more} className="w-160">
-          <MoreFields criteria={criteria} onEdit={edit} maxBedroomsRef={mostBedrooms} />
+          <MoreFields criteria={criteria} onEdit={edit} maxBedroomsRef={mostBedrooms} minSizeRef={leastSize} />
         </Disclosure>
       </div>
       <div className={cn(stacked ? "grid gap-2 border-t p-4 empty:hidden" : "contents")}>

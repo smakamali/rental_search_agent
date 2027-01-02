@@ -1,8 +1,12 @@
 /** Listing text comes from outside, so links and photos are only used when they go where expected. */
 
 function parse(raw: string | null): URL | null {
-  const url = raw ? URL.parse(raw) : null;
-  return url?.protocol === "https:" && !url.username && !url.port ? url : null;
+  try {
+    const url = new URL(raw ?? ""); // URL.parse would be neater, but iPhones have it only since iOS 18
+    return url.protocol === "https:" && !url.username && !url.port ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 export function listingUrl(raw: string | null): string | null {

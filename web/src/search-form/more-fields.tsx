@@ -18,10 +18,12 @@ export function MoreFields({
   criteria,
   onEdit,
   maxBedroomsRef,
+  minSizeRef,
 }: {
   criteria: Criteria;
   onEdit: (change: Partial<Omit<Criteria, "listing_type">>) => void;
   maxBedroomsRef: React.Ref<HTMLButtonElement>;
+  minSizeRef: React.Ref<HTMLInputElement>;
 }) {
   const id = useId();
   const toNumber = (value: string) => (value === ANY ? null : Number(value));
@@ -42,7 +44,7 @@ export function MoreFields({
           onChange={(value) => onEdit({ min_bathrooms: toNumber(value) })}
           options={[{ value: ANY, label: "Any baths" }, ...numbers(1, 4, (n) => `${n}+ baths`)]}
         />
-        <NumberField label="Size from" unit="sq ft" value={criteria.min_sqft} onChange={(min_sqft) => onEdit({ min_sqft })} />
+        <NumberField ref={minSizeRef} label="Size from" unit="sq ft" value={criteria.min_sqft} onChange={(min_sqft) => onEdit({ min_sqft })} />
       </div>
       <Checkbox label="Must have a den" checked={criteria.require_den} onChange={(require_den) => onEdit({ require_den })} />
       <div>

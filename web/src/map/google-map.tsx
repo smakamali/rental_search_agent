@@ -1,6 +1,6 @@
 "use client";
 
-import { APILoadingStatus, APIProvider, Map as GoogleBaseMap, useApiLoadingStatus, useMap } from "@vis.gl/react-google-maps";
+import { APIProvider, Map as GoogleBaseMap, useMap } from "@vis.gl/react-google-maps";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MAP_MARGIN } from "@/lib/pins";
@@ -21,10 +21,22 @@ const STYLES: google.maps.MapTypeStyle[] = [
   { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }, { color: "#e6ece4" }] },
 ];
 
+/** Keys that move Google's map. */
+const MOVES = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
+
+declare global {
+  interface Window {
+    /** Google calls this when it turns the key down, which it does only after its script has loaded. */
+    gm_authFailure?: () => void;
+  }
+}
+
 export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { covered: Covered; apiKey: string; onFail: () => void }) {
+  useEffect(() => {
+    window.gm_authFailure = onFail; // left in place, as the answer can come after the map has gone
+  }, [onFail]);
   return (
     <APIProvider apiKey={apiKey} onError={onFail}>
-      <FailureWatch onFail={onFail} />
       <GoogleBaseMap
         className="absolute inset-0"
         defaultCenter={{ lat: 49.25, lng: -123.06 }}
@@ -42,26 +54,45 @@ export function GoogleMap({ apiKey, onFail, ...props }: MapProps & { covered: Co
   );
 }
 
-function FailureWatch({ onFail }: { onFail: () => void }) {
-  const status = useApiLoadingStatus();
-  const failed = status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE;
-  useEffect(() => {
-    if (failed) onFail();
-  }, [failed, onFail]);
-  return null;
+interface Place {
+  id: string;
+  lat: number;
+  lng: number;
+}
+
+const locate = (homes: MapProps["homes"]): Place[] =>
+  homes
+    .flatMap(({ id, latitude: lat, longitude: lng }) => (lat === null || lng === null ? [] : [{ id, lat, lng }]))
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+const samePlaces = (a: Place[], b: Place[]) =>
+  a.length === b.length && a.every((place, i) => place.id === b[i].id && place.lat === b[i].lat && place.lng === b[i].lng);
+
+/** Around every home, and about a kilometre across at the least, or one home would fill the map with a single street. */
+function around(places: Place[]): google.maps.LatLngBounds {
+  const bounds = new google.maps.LatLngBounds();
+  const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  const [lat, lng] = [middle(places.map((p) => p.lat)), middle(places.map((p) => p.lng))];
+  bounds.extend({ lat: lat - 0.005, lng: lng - 0.005 });
+  bounds.extend({ lat: lat + 0.005, lng: lng + 0.005 });
+  for (const place of places) bounds.extend({ lat: place.lat, lng: place.lng });
+  return bounds;
 }
 
 function Pins({ homes, covered, selectedId, ...pins }: MapProps & { covered: Covered }) {
   const map = useMap();
   const [pane, setPane] = useState<HTMLElement | null>(null);
   const [points, setPoints] = useState<Map<string, Point>>(new Map());
-  const moved = useRef(false);
+  // Kept while the same homes are only sorted or ranked again, so that the map stays as it is.
+  const [places, setPlaces] = useState(() => locate(homes));
+  const latest = locate(homes);
+  if (!samePlaces(places, latest)) setPlaces(latest);
 
   useEffect(() => {
     if (!map) return;
+    const layer = document.createElement("div");
     const overlay = new google.maps.OverlayView();
     overlay.onAdd = () => {
-      const layer = document.createElement("div");
       overlay.getPanes()!.overlayMouseTarget.append(layer);
       google.maps.OverlayView.preventMapHitsAndGesturesFrom(layer);
       setPane(layer);
@@ -69,44 +100,52 @@ function Pins({ homes, covered, selectedId, ...pins }: MapProps & { covered: Cov
     overlay.draw = () => {
       const projection = overlay.getProjection();
       const next = new Map<string, Point>();
-      for (const { id, latitude, longitude } of homes) {
-        if (latitude === null || longitude === null) continue;
-        const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(latitude, longitude));
+      for (const { id, lat, lng } of places) {
+        const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(lat, lng));
         if (point) next.set(id, { x: point.x, y: point.y });
       }
       setPoints(next);
     };
-    overlay.onRemove = () => setPane((layer) => (layer?.remove(), null));
+    overlay.onRemove = () => layer.remove();
     overlay.setMap(map);
     return () => overlay.setMap(null);
-  }, [map, homes]);
+  }, [map, places]);
 
   // Show every home, until the user moves the map themself.
+  const moved = useRef(false);
+  const ours = useRef(false); // the map is being moved from here
+  useEffect(() => {
+    moved.current = false;
+  }, [map, places]);
   useEffect(() => {
     if (!map) return;
-    const bounds = new google.maps.LatLngBounds();
-    for (const { latitude, longitude } of homes) if (latitude !== null && longitude !== null) bounds.extend({ lat: latitude, lng: longitude });
     const show = () => {
-      if (bounds.isEmpty() || moved.current) return;
-      map.fitBounds(bounds, { ...MAP_MARGIN, left: MAP_MARGIN.left + covered.left, top: MAP_MARGIN.top + covered.top });
+      if (!places.length || moved.current) return;
+      ours.current = true;
+      map.fitBounds(around(places), { ...MAP_MARGIN, left: MAP_MARGIN.left + covered.left, top: MAP_MARGIN.top + covered.top });
     };
-    moved.current = false;
     show();
-    const drag = map.addListener("dragstart", () => (moved.current = true));
+    const listeners = [
+      map.addListener("dragstart", () => (moved.current = true)),
+      map.addListener("zoom_changed", () => (moved.current ||= !ours.current)),
+      map.addListener("idle", () => (ours.current = false)),
+    ];
+    const div = map.getDiv();
+    const onKey = ({ key }: KeyboardEvent) => (moved.current ||= MOVES.has(key));
+    div.addEventListener("keydown", onKey);
     const observer = new ResizeObserver(show);
-    observer.observe(map.getDiv());
+    observer.observe(div);
     return () => {
-      drag.remove();
+      for (const listener of listeners) listener.remove();
+      div.removeEventListener("keydown", onKey);
       observer.disconnect();
     };
-  }, [map, homes, covered]);
+  }, [map, places, covered]);
 
   useEffect(() => {
-    const home = homes.find(({ id }) => id === selectedId);
-    if (!map || !home || home.latitude === null || home.longitude === null) return;
-    const at = { lat: home.latitude, lng: home.longitude };
-    if (map.getBounds()?.contains(at) === false) map.panTo(at);
-  }, [map, homes, selectedId]);
+    const at = places.find(({ id }) => id === selectedId);
+    if (map && at && map.getBounds()?.contains(at) === false) map.panTo(at);
+  }, [map, places, selectedId]);
 
   return pane && createPortal(<PinLayer homes={homes} points={points} selectedId={selectedId} {...pins} />, pane);
 }

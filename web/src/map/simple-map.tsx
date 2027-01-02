@@ -22,9 +22,10 @@ export function SimpleMap({ homes, covered, ...pins }: MapProps & { covered: Cov
   }, []);
 
   const points = useMemo(() => fit(homes, size, covered), [homes, size, covered]);
+  const area = useMemo(() => ({ left: covered.left, top: covered.top, right: size.width, bottom: size.height }), [size, covered]);
   return (
     <div ref={box} className="absolute inset-0 overflow-hidden bg-land">
-      {size.width > 0 && <PinLayer homes={homes} points={points} {...pins} />}
+      {size.width > 0 && <PinLayer homes={homes} points={points} area={area} {...pins} />}
     </div>
   );
 }

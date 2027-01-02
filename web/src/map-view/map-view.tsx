@@ -5,7 +5,7 @@ import type { Home, ListingType } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { opens, type useDetails } from "@/details/use-details";
 import { useIsLaptop } from "@/lib/use-is-laptop";
-import { HomeMap } from "@/map/home-map";
+import { HomeMap, LOGO_ROOM } from "@/map/home-map";
 import { PhotoStrip } from "./photo-strip";
 import { CARD_WIDTH, SelectedCard } from "./selected-card";
 
@@ -44,7 +44,7 @@ export function MapView({
           className="absolute inset-0 border-y laptop:rounded-panel laptop:border"
         />
         {selected && (
-          <SelectedCard home={selected} hidden={details.openId !== null}>
+          <SelectedCard home={selected} hidden={details.openId !== null} lift={LOGO_ROOM}>
             <Button asChild>
               <Link href={details.href(selected.id)} scroll={false} onClick={details.opening} {...opens(selected.id)}>
                 See details

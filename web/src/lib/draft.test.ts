@@ -37,11 +37,13 @@ test("what is missing is said in words", () => {
   expect(messages({ ...rentCriteria, cities: [], min_bedrooms: null })).toEqual(["Choose at least one city.", "Choose the fewest bedrooms you need."]);
   expect(messages({ ...rentCriteria, cities: Array.from({ length: 26 }, (_, i) => `C${i}`) })).toEqual(["Choose 25 cities or fewer."]);
   expect(messages({ ...rentCriteria, min_bedrooms: 3, max_bedrooms: 2 })).toEqual(["The most bedrooms is less than the fewest."]);
+  expect(messages({ ...rentCriteria, budget_max: NaN, min_sqft: NaN })).toEqual(["Enter an amount, such as 2,900.", "Enter a size, such as 750."]);
   expect(messages(rentCriteria)).toEqual([]);
 });
 
 test("one line sums up the search", () => {
   expect(summarize(rentCriteria)).toBe("Rent in Vancouver, Burnaby, up to $2,900, 2+ bedrooms");
   expect(summarize({ ...rentCriteria, listing_type: "for_sale", budget_max: null, min_bedrooms: 0, cities: ["A, BC", "B, BC", "C, BC", "D, BC"] })).toBe("Buy in A, B and 2 others, studio or larger");
+  expect(summarize({ ...rentCriteria, budget_max: NaN })).toBe("Rent in Vancouver, Burnaby, 2+ bedrooms");
   expect(summarize({ ...rentCriteria, cities: [], min_bedrooms: null, budget_max: null })).toBe("Choose where to search");
 });

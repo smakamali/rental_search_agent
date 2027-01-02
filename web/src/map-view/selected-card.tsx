@@ -6,15 +6,16 @@ import { addressParts, factsLine, money } from "@/lib/format";
 
 export const CARD_WIDTH = 390;
 
-/** Cut into the map's lower-left corner. */
-export function SelectedCard({ home, hidden, children }: { home: Home; hidden: boolean; children: React.ReactNode }) {
+/** Cut into the map's lower-left corner, or raised above it by `lift` pixels. */
+export function SelectedCard({ home, hidden, lift, children }: { home: Home; hidden: boolean; lift: number; children: React.ReactNode }) {
   const { street, locality } = addressParts(home);
   return (
     <section
       aria-label="Selected home"
-      style={{ width: CARD_WIDTH }}
+      style={{ width: CARD_WIDTH, bottom: lift - 1, maxHeight: `calc(100% - ${lift}px)` }}
       className={cn(
-        "scroll-quiet absolute -bottom-px -left-px z-30 hidden grid-cols-[minmax(0,1fr)] gap-1.5 rounded-tr-panel border-t border-r bg-white pt-4 pr-6 pb-1 max-h-full overflow-y-auto",
+        "scroll-quiet absolute -left-px z-30 hidden grid-cols-[minmax(0,1fr)] gap-1.5 rounded-tr-panel border-t border-r bg-white pt-4 pr-6 pb-1 overflow-y-auto",
+        lift > 0 && "rounded-br-panel border-b pb-4",
         !hidden && "laptop:grid",
       )}
     >

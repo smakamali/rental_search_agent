@@ -11,6 +11,8 @@ import { SimpleMap } from "./simple-map";
 
 const GoogleMap = dynamic(() => import("./google-map").then((module) => module.GoogleMap), { ssr: false });
 const KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
+/** Kept between views, or each switch would ask Google again with a key it has turned down. */
+let googleFailed = false;
 
 export interface MapProps {
   homes: Home[];
@@ -19,6 +21,9 @@ export interface MapProps {
   hotId: string | null;
   onSelect: (id: string) => void;
 }
+
+/** Google draws its logo in the lower-left corner, and its terms say nothing may cover it. */
+export const LOGO_ROOM = KEY ? 32 : 0;
 
 /** Pixels at the edges that lie under something else, where no pin should be. */
 export interface Covered {
@@ -33,8 +38,11 @@ export function HomeMap({
   className,
   ...props
 }: MapProps & { listingType: ListingType; onLabel: (label: PinLabel) => void; coveredLeft?: number; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  const onFail = useCallback(() => setFailed(true), []);
+  const [failed, setFailed] = useState(() => googleFailed);
+  const onFail = useCallback(() => {
+    googleFailed = true;
+    setFailed(true);
+  }, []);
   const controls = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   useEffect(() => {

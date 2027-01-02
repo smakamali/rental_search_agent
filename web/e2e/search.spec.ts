@@ -62,6 +62,18 @@ test("what is missing is said, and its field takes focus", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Where/ })).toBeFocused();
 });
 
+test("an amount that cannot be read stops the search", async ({ page }) => {
+  await page.goto("/search/sample-rent");
+  await openForm(page);
+  const rent = page.getByLabel("Rent up to");
+  await rent.fill("about two thousand");
+  await rent.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "Enter an amount, such as 2,900." })).toBeVisible();
+  await expect(rent).toBeFocused();
+  await expect(rent).toHaveValue("about two thousand");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+});
+
 test("edits made during a search are kept", async ({ page }) => {
   await page.goto("/search/sample-rent");
   await openForm(page);

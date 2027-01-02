@@ -1,4 +1,4 @@
-import { coveredPins, expect, pinLabels, test } from "./fixtures";
+import { coveredPins, expect, expectAccessible, pinLabels, test } from "./fixtures";
 
 test("pins change label and are remembered", async ({ page }) => {
   await page.goto("/search/sample-buy");
@@ -25,6 +25,37 @@ test("arrow keys move between pins in rank order", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Number 2,/ })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("button", { name: /^Number 1,/ })).toBeFocused();
+});
+
+for (const label of ["Rank", "Rent", "Match score"]) {
+  test(`100 homes all stay on the map and within reach: ${label}`, async ({ page }) => {
+    await page.goto("/search/sample-100");
+    await pinLabels(page).getByRole("radio", { name: label }).click();
+    const pins = page.getByRole("region", { name: "Map" }).getByRole("button", { name: /^Number \d+,|more homes? near/ });
+    expect(await coveredPins(pins)).toEqual([]);
+    const map = (await page.getByRole("region", { name: "Map" }).boundingBox())!;
+    const boxes = await pins.evaluateAll((all) => all.map((pin) => pin.getBoundingClientRect().toJSON() as DOMRect));
+    for (const box of boxes) {
+      expect(box.left).toBeGreaterThanOrEqual(map.x);
+      expect(box.right).toBeLessThanOrEqual(map.x + map.width);
+      expect(box.bottom).toBeLessThanOrEqual(map.y + map.height);
+    }
+    const names = await pins.evaluateAll((all) => all.map((pin) => pin.getAttribute("aria-label")!));
+    const grouped = names.map((name) => Number(/^(\d+) more/.exec(name)?.[1] ?? 1));
+    expect(grouped.reduce((sum, n) => sum + n, 0)).toBe(92); // the other 8 have no location
+  });
+}
+
+test("a group opens a list of its homes", async ({ page }) => {
+  await page.goto("/search/sample-100");
+  await page.getByRole("button", { name: /more homes? near/ }).first().click();
+  const list = page.getByRole("dialog", { name: /homes? near/ });
+  await expectAccessible(page);
+  const home = list.getByRole("button").first();
+  const rank = /^(\d+)\./.exec((await home.textContent())!)![1];
+  await home.click();
+  await expect(list).toBeHidden();
+  await expect(page.getByRole("button", { name: new RegExp(`^Number ${rank},`) })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("nothing on the map covers a pin", async ({ page }) => {

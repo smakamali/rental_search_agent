@@ -33,6 +33,35 @@ test("the table has the columns that were asked for", async ({ page, isMobile })
   await expect(page.getByRole("row", { name: /W 4th at Balsam/ })).toContainText("Over your limit");
 });
 
+test("a miss stands out in red, and what is not stated is grey", async ({ page }) => {
+  await page.goto("/search/sample-rent");
+  await page.getByRole("radio", { name: "Scorecard" }).click();
+  const near = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  await expect(near("East")).toHaveCSS("color", "rgb(179, 38, 58)");
+  await expect(near("Not stated")).toHaveCSS("color", "rgb(93, 98, 104)");
+});
+
+test("focusing a row or a photo lights up its pin", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.goto("/search/sample-rent");
+  await page.getByRole("list", { name: "Homes" }).getByRole("button").nth(1).focus();
+  await expect(page.locator("[data-hot=true]")).toHaveAccessibleName(/^Number 2,/);
+  await page.getByRole("radio", { name: "Scorecard" }).click();
+  await page.getByRole("row", { name: /Cambie St/ }).getByRole("button").focus();
+  await expect(page.locator("[data-hot=true]")).toHaveAccessibleName(/^Number 4,/);
+});
+
+test("a search you return to opens in the view chosen since", async ({ page }) => {
+  await page.goto("/search/sample-rent");
+  await page.getByRole("link", { name: "Home search" }).click();
+  await page.getByRole("link", { name: "Homes to buy" }).click();
+  await page.getByRole("radio", { name: "Scorecard" }).click();
+  await page.getByRole("link", { name: "Home search" }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: "Homes to rent", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("12 homes for rent");
+  await expect(page.getByRole("radio", { name: "Scorecard" })).toBeChecked();
+});
+
 test("the Home column stays put while the rest scrolls sideways", async ({ page, isMobile }) => {
   test.skip(isMobile);
   await page.setViewportSize({ width: 1000, height: 800 });
