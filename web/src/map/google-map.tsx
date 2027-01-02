@@ -17,6 +17,7 @@ const STYLES: google.maps.MapTypeStyle[] = [
   { featureType: "water", elementType: "geometry", stylers: [{ color: "#dfe5ea" }] },
   { featureType: "road", elementType: "geometry", stylers: [{ color: "#e3e4e6" }] },
   { featureType: "transit.line", elementType: "geometry", stylers: [{ color: "#b3b7bc" }] },
+  { featureType: "transit.station.airport", elementType: "geometry", stylers: [{ color: "#eceef0" }] },
   { featureType: "poi", stylers: [{ visibility: "off" }] },
   { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }, { color: "#e6ece4" }] },
 ];

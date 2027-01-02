@@ -7,16 +7,24 @@ import { addressParts, factsLine } from "@/lib/format";
 
 export const CARD_WIDTH = 390;
 
-/** Cut into the map's lower-left corner, or raised above it by `lift` pixels. */
+/** Space between the map's edge and a card that floats over it. */
+const INSET = 12;
+
+/** Cut into the map's lower-left corner, or floating `lift` pixels above its lower edge. */
 export function SelectedCard({ home, hidden, lift, children }: { home: Home; hidden: boolean; lift: number; children: React.ReactNode }) {
   const { street, locality } = addressParts(home);
+  const floats = lift > 0;
   return (
     <section
       aria-label="Selected home"
-      style={{ width: CARD_WIDTH, bottom: lift - 1, maxHeight: `calc(100% - ${lift}px)` }}
+      style={
+        floats
+          ? { width: CARD_WIDTH - INSET, bottom: lift, maxHeight: `calc(100% - ${lift + INSET}px)` }
+          : { width: CARD_WIDTH, bottom: -1, maxHeight: "100%" }
+      }
       className={cn(
-        "scroll-quiet absolute -left-px z-30 hidden grid-cols-[minmax(0,1fr)] gap-1.5 rounded-tr-panel border-t border-r bg-white pt-4 pr-6 pb-1 overflow-y-auto",
-        lift > 0 && "rounded-br-panel border-b pb-4",
+        "scroll-quiet absolute z-30 hidden grid-cols-[minmax(0,1fr)] gap-1.5 overflow-y-auto bg-white pt-4",
+        floats ? "left-3 rounded-panel border px-6 pb-4" : "-left-px rounded-tr-panel border-t border-r pr-6 pb-1",
         !hidden && "laptop:grid",
       )}
     >
