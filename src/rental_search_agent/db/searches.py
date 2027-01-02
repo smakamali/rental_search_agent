@@ -8,12 +8,19 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, exists, func, select
+from sqlalchemy import Row, delete, exists, func, select
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from rental_search_agent.db.models import ACTIVE, Run, Search, User
-from rental_search_agent.db.state_codec import clean_json, compact_messages, state_from_json, state_to_json, without_rankings
+from rental_search_agent.db.models import ACTIVE, Run, Search, Summary, User
+from rental_search_agent.db.state_codec import (
+    clean_json,
+    compact_messages,
+    home_without_trips,
+    state_from_json,
+    state_to_json,
+    without_trips,
+)
 from rental_search_agent.workflows.state import SearchState
 
 LIST_LIMIT = 50
@@ -108,9 +115,10 @@ def apply_expiry(search: Search, now: datetime) -> bool:
     if search.state is None:
         return False
     if search.content_expires_at and search.content_expires_at <= now:
+        search.expired = search.home_count is not None  # or there was only talk
         search.state = search.home_count = search.needs = None
-        search.warnings = []
-        search.expired = True
+        search.warnings, search.chat_notes = [], []
+        object_session(search).execute(delete(Summary).where(Summary.search_id == search.id))
         return True
     if now - search.active_at > TRIPS_KEPT:
         return _remove_trips(search)
@@ -122,23 +130,7 @@ def _remove_trips(search: Search) -> bool:
     lists = {name: getattr(state, name) for name in ("display_list", "master_list", "search_master")}
     if not any(home.get("proximity") for homes in lists.values() for home in homes):
         return False
-    lists = {name: [_without_trips(home) for home in homes] for name, homes in lists.items()}
-    search.state = state_to_json(replace(state, messages=without_rankings(state.messages), **lists))
+    lists = {name: [home_without_trips(home) for home in homes] for name, homes in lists.items()}
+    search.state = state_to_json(replace(state, messages=without_trips(state.messages), **lists))
     search.needs = search.needs or "trips"
     return True
-
-
-def _without_trips(home: dict) -> dict:
-    home = {**home, "proximity": None}
-    if breakdown := home.get("score_breakdown"):
-        home["score_breakdown"] = {
-            **breakdown,
-            "components": {**(breakdown.get("components") or {}), "proximity": None},
-            "checklist": [
-                {**item, "observed": None, "status": "unknown", "score": None, "source": None, "detail": "Not available"}
-                if item.get("group") == "proximity"
-                else item
-                for item in breakdown.get("checklist") or []
-            ],
-        }
-    return home

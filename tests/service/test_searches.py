@@ -202,7 +202,7 @@ def test_trips_go_after_a_day_away_and_homes_stay(sessions, saved):
 
     gone = _open(sessions, user_id, search_id, later + timedelta(hours=24, seconds=1))
     text = json.dumps(gone.state)
-    assert not [word for word in ("23 min", "duration_min", "distance_km", "apply-") if word in text]
+    assert not [word for word in ("23 min", "duration_min", "distance_km") if word in text]
     state = state_from_json(gone.state)
     assert [home["rank"] for home in state.display_list] == [1, 2]
     assert all(home["match_score"] for home in state.display_list)

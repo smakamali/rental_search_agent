@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from rental_search_agent.db.models import ACTIVE, AuthSession, Run, RunEvent, Search
@@ -18,6 +18,7 @@ from rental_search_agent.logging_config import describe_error
 logger = logging.getLogger(__name__)
 
 EVENTS_KEPT = timedelta(hours=24)
+MESSAGES_KEPT = timedelta(days=30)
 _LOCK = 5_433_002  # one clean-up at a time
 _HAS_TRIPS = Search.state.path_exists("$.*[*].proximity.*")
 
@@ -37,6 +38,9 @@ def clean_up(sessions: sessionmaker[Session], now: datetime) -> dict[str, int]:
         with sessions.begin() as db:
             over = select(Run.id).where(Run.finished_at < now - EVENTS_KEPT)
             done["events"] = db.execute(delete(RunEvent).where(RunEvent.run_id.in_(over))).rowcount
+            # A message that never got an answer. One that did is part of the conversation.
+            old = Run.request.is_not(None) & (Run.finished_at < now - MESSAGES_KEPT)
+            db.execute(update(Run).where(old).values(request=None))
             done["sign_ins"] = db.execute(delete(AuthSession).where(AuthSession.expires_at <= now)).rowcount
     return done
 

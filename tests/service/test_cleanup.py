@@ -8,11 +8,13 @@ import pytest
 from sqlalchemy import func, select, update
 
 from rental_search_agent import proximity
-from rental_search_agent.db.models import AuthSession, Run, RunEvent, Search, UsageEvent, User
+from rental_search_agent.db.models import AuthSession, Run, RunEvent, Search, Summary, UsageEvent, User
 from rental_search_agent.db.runs import add_event
 from rental_search_agent.db.searches import save_state
+from rental_search_agent.db.state_codec import state_to_json
 from rental_search_agent.worker.cleanup import clean_up
 from rental_search_agent.worker.main import Worker
+from rental_search_agent.workflows.state import SearchState
 from tests.fixtures.service_data import CRITERIA, searched_state
 
 NOW = datetime(2027, 3, 1, 12, tzinfo=timezone.utc)
@@ -79,6 +81,36 @@ def test_listings_go_after_30_days_and_criteria_stay(sessions, searched):
     search = _get(sessions, search_id)
     assert (search.state, search.expired, search.criteria) == (None, True, CRITERIA)
     assert clean_up(sessions, NOW + 31 * DAY)["searches"] == 0
+
+
+def test_the_conversation_goes_with_the_homes(sessions, searched, user_id):
+    search_id = searched(title="Near work", saved=True, chat_notes=[{"after": 1, "text": "Rent up to $2,500"}])
+    with sessions.begin() as db:
+        db.add(Summary(search_id=search_id, listing_id="mls-1", fingerprint="1", result={"text": "Bright."}))
+    assert clean_up(sessions, NOW + 30 * DAY)["searches"] == 1
+    search = _get(sessions, search_id)
+    assert (search.state, search.chat_notes, _count(sessions, Summary)) == (None, [], 0)
+    assert (search.title, search.saved, search.criteria) == ("Near work", True, CRITERIA)
+
+
+def test_a_conversation_without_homes_goes_too_and_nothing_expired(sessions, searched):
+    talk = SearchState(messages=[{"role": "user", "content": "Hello"}])
+    search_id = searched(state=state_to_json(talk), home_count=None)
+    assert clean_up(sessions, NOW + 30 * DAY)["searches"] == 1
+    search = _get(sessions, search_id)
+    assert (search.state, search.expired) == (None, False)
+
+
+def test_a_message_that_never_got_an_answer_goes_after_30_days(sessions, searched, user_id):
+    _add_run(sessions, user_id, searched(content_expires_at=None), status="failed", finished_at=NOW)
+    with sessions.begin() as db:
+        db.execute(update(Run).values(request={"text": "Near 12 Main St"}))
+    clean_up(sessions, NOW + 30 * DAY)
+    with sessions() as db:
+        assert db.scalar(select(Run.request)) is not None
+    clean_up(sessions, NOW + 30 * DAY + SECOND)
+    with sessions() as db:
+        assert db.scalar(select(Run.request)) is None
 
 
 def test_trips_go_a_day_after_the_last_visit(sessions, searched):
