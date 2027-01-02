@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from rental_search_agent.api.views import criteria_to_prefs, no_criteria
 from rental_search_agent.db.limits import is_paused, refund, reserve
 from rental_search_agent.db.models import ACTIVE, Run, RunEvent, Search
-from rental_search_agent.db.searches import NotFound, active_run, lock_search, open_search
+from rental_search_agent.db.preferences import defaults_of
+from rental_search_agent.db.searches import NotFound, active_run, asked_for, lock_search, open_search
 from rental_search_agent.db.state_codec import state_from_json
 from rental_search_agent.db.summaries import find_summary, question_about
 from rental_search_agent.models import RentalSearchFilters
@@ -102,7 +103,8 @@ def start_chat(
     chosen = message.get("selected") or []
     if not set(chosen) <= set(question.get("choices") or []) or (len(chosen) > 1 and not question["allow_multiple"]):
         raise NotReady
-    criteria = search.criteria or no_criteria().model_dump()
+    # What the form shows: the homes' criteria, or else the ones that found none yet, or the defaults.
+    criteria = search.criteria or asked_for(db, search) or (defaults_of(db, user_id)[0] or no_criteria()).model_dump()
     run = Run(
         search_id=search_id, user_id=user_id, kind="chat", idempotency_key=key, criteria=criteria, request=message
     )

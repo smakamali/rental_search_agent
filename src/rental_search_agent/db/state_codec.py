@@ -50,7 +50,7 @@ def compact_messages(messages: list[dict]) -> list[dict]:
     replaced = {call for m in messages for kind, call in _form_calls(m) if newest[kind] != call}
     messages = _without_calls(messages, replaced)
     needed = _needed_results(messages)
-    return [m if i in needed else _without_homes(m) for i, m in enumerate(messages)]
+    return [m if i in needed else without_homes(m) for i, m in enumerate(messages)]
 
 
 def without_trips(messages: list[dict]) -> list[dict]:
@@ -61,7 +61,7 @@ def without_trips(messages: list[dict]) -> list[dict]:
         if m.get("tool_call_id") in analyses:  # its sentences quote them
             m = {**m, "content": json.dumps({"replaced": True})}
         elif m.get("role") == "tool":
-            m = {**m, "content": _map_json(m.get("content"), _scrub_trips)}
+            m = {**m, "content": map_json(m.get("content"), _scrub_trips)}
         elif m.get("tool_calls"):
             m = {**m, "tool_calls": [_scrub_arguments(call) for call in m["tool_calls"]]}
         cleaned.append(m)
@@ -90,7 +90,7 @@ def _needed_results(messages: list[dict]) -> set[int]:
     ranked = max((at[name] for name in _RANKING_TOOLS if at[name] is not None), default=-1)
     needed = {ranked} if ranked > (-1 if at["rental_search"] is None else at["rental_search"]) else set()
     for i in reversed(range(len(messages))):
-        if messages[i].get("role") == "tool" and _homes_in(messages[i]) is not None:
+        if messages[i].get("role") == "tool" and homes_in(messages[i]) is not None:
             needed.add(i)
             break
     for i in reversed(range(len(messages))):
@@ -101,21 +101,21 @@ def _needed_results(messages: list[dict]) -> set[int]:
     return needed
 
 
-def _homes_in(message: dict) -> list | None:
-    data = _map_json(message.get("content"), lambda value: value, dump=False)
+def homes_in(message: dict) -> list | None:
+    data = map_json(message.get("content"), lambda value: value, dump=False)
     homes = data.get("listings") if isinstance(data, dict) else None
     return homes if isinstance(homes, list) else None
 
 
-def _without_homes(message: dict) -> dict:
-    if message.get("role") != "tool" or _homes_in(message) is None:
+def without_homes(message: dict) -> dict:
+    if message.get("role") != "tool" or homes_in(message) is None:
         return message
     data = json.loads(message["content"])
     homes = data.pop("listings")
     return {**message, "content": json.dumps({"total_count": len(homes), **data, "replaced": True})}
 
 
-def _map_json(text: Any, change: Callable[[Any], Any], dump: bool = True) -> Any:
+def map_json(text: Any, change: Callable[[Any], Any], dump: bool = True) -> Any:
     """``change`` applied to what some JSON text holds. Text that is not JSON is returned as it is."""
     try:
         value = change(json.loads(text))
@@ -136,7 +136,7 @@ def _scrub_trips(value: Any) -> Any:
 
 def _scrub_arguments(call: dict) -> dict:
     function = call.get("function") or {}
-    return {**call, "function": {**function, "arguments": _map_json(function.get("arguments"), _scrub_trips)}}
+    return {**call, "function": {**function, "arguments": map_json(function.get("arguments"), _scrub_trips)}}
 
 
 def _name(call: dict) -> str | None:

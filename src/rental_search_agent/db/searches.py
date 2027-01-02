@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, delete, exists, func, select
+from sqlalchemy import ColumnElement, Row, delete, exists, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, object_session
 
@@ -39,8 +39,13 @@ def active_run(db: Session, search_id: UUID) -> Run | None:
 
 
 def asked_for(db: Session, search: Search) -> dict | None:
-    """What the newest run was asked for, when it did not get as far as saving homes for it."""
-    run = _newest_run(db, search.id)
+    """What the form was last sent with, when that did not get as far as saving homes for it.
+
+    Talk in between that left the criteria alone does not count."""
+    only_talk = Run.kind == "chat"
+    if search.criteria is not None:
+        only_talk &= Run.criteria == search.criteria
+    run = _newest_run(db, search.id, ~only_talk)
     asking = run and run.kind in ("search", "rerank") and run.status != "succeeded"
     return run.criteria if asking and run.criteria != search.criteria else None
 
@@ -51,8 +56,9 @@ def unsent(db: Session, search: Search) -> dict | None:
     return run.request if run and run.kind == "chat" and run.status in ("failed", "cancelled") else None
 
 
-def _newest_run(db: Session, search_id: UUID) -> Row | None:
-    runs = select(Run.kind, Run.status, Run.criteria, Run.request).where(Run.search_id == search_id, Run.kind != "summary")
+def _newest_run(db: Session, search_id: UUID, *which: ColumnElement[bool]) -> Row | None:
+    runs = select(Run.kind, Run.status, Run.criteria, Run.request)
+    runs = runs.where(Run.search_id == search_id, Run.kind != "summary", *which)
     return db.execute(runs.order_by(Run.created_at.desc(), Run.id).limit(1)).one_or_none()
 
 

@@ -200,7 +200,7 @@ function OpenSearch({ search, current, view, pinLabel }: { search: SearchView; c
       <Header inert={covered}>
         <ViewSwitch view={state.view} onView={setView} className="max-laptop:hidden" />
         {laptop && assistantButton}
-        {!fresh && <SaveSearch search={search} />}
+        {(!fresh || search.conversation.length > 0) && <SaveSearch search={search} />}
       </Header>
       <div inert={covered} className="max-laptop:px-4 max-laptop:pb-2">
         <SearchForm

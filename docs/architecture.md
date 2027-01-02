@@ -133,6 +133,8 @@ The browser's types come from the service: `python scripts/export_openapi.py` wr
 - Each turn has at most 12 rounds. The last one must answer.
 - Homes are saved as soon as they are paid for, so stopping or failing later does not lose them.
 - Only the latest homes stay whole in the stored conversation. Earlier copies are cut down.
+- The model is sent less than is stored (`worker/model_messages.py`): only the newest list of homes, without the working of their scores, and with long descriptions cut when there are many homes. Analysing a home reads the whole listing.
+- What the assistant narrowed beyond the form, such as townhouses only, stays when the homes are ranked again. A new search from the form lifts it.
 - What changed is worked out by comparing the criteria before and after, not by asking the model.
 
 **A summary of a home** is asked for after it has been open for a second, and is the one kind of run that does not hold up others for the same search. It is kept with a fingerprint of the listing and the criteria, and written again only when those change. **A route** is one request to Google, answered directly by the API and never stored.

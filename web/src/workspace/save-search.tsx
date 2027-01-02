@@ -42,7 +42,7 @@ function SaveForm({ search, onDone }: { search: SearchView; onDone: () => void }
   const queries = useQueryClient();
   const router = useRouter();
   const field = useId();
-  const [name, setName] = useState(() => search.title ?? summarize(search.criteria).slice(0, LONGEST));
+  const [name, setName] = useState(() => search.title ?? (search.criteria.cities.length ? summarize(search.criteria).slice(0, LONGEST) : "New search"));
   const [sure, setSure] = useState(false);
 
   const change = useMutation({

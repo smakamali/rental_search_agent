@@ -22,17 +22,19 @@ from rental_search_agent.db.preferences import fill_empty
 from rental_search_agent.db.runs import add_event
 from rental_search_agent.db.searches import save_state
 from rental_search_agent.db.state_codec import state_from_json
+from rental_search_agent.logging_config import describe_error
 from rental_search_agent.preference_apply import APPLY_TOOL_NAME
 from rental_search_agent.session_runtime import Hosted, SearchRefused, set_runtime
-from rental_search_agent.worker.job import Job, Stop, utc_now
+from rental_search_agent.worker.job import Job, Stop, logger, utc_now
 from rental_search_agent.worker.messages import UNRANKED, missed_cities, people_warnings, step_failed
+from rental_search_agent.worker.model_messages import for_model
 from rental_search_agent.workflows.agent_results import (
     answer_question,
     append_user_message,
     apply_agent_result,
     build_system_content,
 )
-from rental_search_agent.workflows.chat_criteria import changes, criteria_after
+from rental_search_agent.workflows.chat_criteria import changes, criteria_after, ranked
 from rental_search_agent.workflows.state import SearchState, fetch_preferences
 
 MAX_ROUNDS = 12
@@ -61,10 +63,12 @@ class ChatJob(Job):
                 [system, *_without_system(self.state.messages)],
                 checkpoint=self._checkpoint,
                 max_rounds=MAX_ROUNDS,
+                shown=for_model,
             )
             for event in events:
                 self._pass_on(event)
         except (OpenAIError, ValueError) as error:
+            logger.warning("No answer: %s", describe_error(error))
             raise Stop("assistant_unavailable") from error
         self._send_text()
         self._finish(event)
@@ -190,20 +194,20 @@ class ChatJob(Job):
 
     def _still_needed(self, state: SearchState) -> tuple[str | None, list[str]]:
         """Why the homes should be ranked again, unless this turn did just that."""
-        homes = state.display_list
-        if self.needs == "trips" and any(home.get("proximity") for home in homes):
+        if self.needs == "trips" and any(home.get("proximity") for home in state.display_list):
             return None, self.warnings
-        ranked = homes != self.before.display_list and all(home.get("match_score") is not None for home in homes)
-        if self.needs == "ranking" and homes and ranked:
-            return None, [warning for warning in self.warnings if warning != UNRANKED]
+        if self.needs == "ranking" and ranked(self._new(state)):
+            warnings = [warning for warning in self.warnings if warning != UNRANKED]
+            return "ranking" if step_failed(warnings) else None, warnings
         return self.needs, self.warnings
 
     def _save(self, search: Search, run: Run, state: SearchState, criteria: dict[str, Any], **how: Any) -> None:
         now = utc_now()
-        # A search that was only talked about has no criteria yet.
-        known = criteria if self.stored_criteria or criteria != self.criteria else None
+        # A search that was only talked about has no criteria yet, whatever the form was filled with.
+        known = criteria if state.fetched_prefs is not None or criteria != self.criteria else self.stored_criteria
         save_state(search, state, criteria=known, now=now, **how)
-        if search.content_expires_at is None:  # no homes, but what was said may not stay for ever either
+        # No homes, or they expired, but what was said may not stay for ever either.
+        if search.content_expires_at is None or search.content_expires_at <= now:
             search.content_expires_at = now + timedelta(days=_content_days())
         run.request = None  # the conversation has it now
 

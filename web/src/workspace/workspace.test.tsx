@@ -103,6 +103,17 @@ test("a waiting question and what the assistant narrowed are told without openin
   expect(screen.getByText("Narrowed by the assistant: townhouses only, At least $1,000.")).toBeVisible();
 });
 
+test("a search that was only talked about can be saved and deleted", async () => {
+  const said = { id: "1", kind: "user" as const, text: "I work at 12 Main St", choices: [], multiple: false, answer: null };
+  const untouched = { ...empty, criteria: blank, searched_at: null };
+  get.mockResolvedValue(untouched);
+  const { show } = open();
+  await budget();
+  expect(screen.queryByRole("button", { name: "Save search" })).toBeNull();
+  show({ ...untouched, version: 2, conversation: [said] });
+  expect(await screen.findByRole("button", { name: "Save search" })).toBeVisible();
+});
+
 // --- Defaults -------------------------------------------------------------
 
 const blank = { ...empty.criteria, cities: [], budget_max: null, min_bedrooms: null };

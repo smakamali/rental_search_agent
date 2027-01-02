@@ -20,7 +20,6 @@ from rental_search_agent.client import (
 )
 from rental_search_agent.filtering import _canonical_house_category, filter_listings
 from rental_search_agent.models import RentalSearchFilters
-from rental_search_agent.preference_apply import APPLY_TOOL_NAME
 from rental_search_agent.preference_resolution import qualitative_from_preferences_text
 from rental_search_agent.preferred_directions import chat_direction_override, display_labels
 from rental_search_agent.search_regions import canonicalize_search_locations
@@ -89,29 +88,38 @@ def criteria_after(before: Mapping[str, Any], old: list[dict], new: list[dict], 
             # The model can lift a limit without naming it, so only one that every home obeys counts.
             options = ([named[field]] if field in named else []) + ([] if searched else [before.get(field)])
             obeyed = [value for value in options if _all_obey(homes, tool, value)]
-            fit(after, **{field: obeyed[0] if obeyed else _limit(filters.get(tool))})
+            fit(after, **{field: obeyed[0] if obeyed else _limit(field, filters.get(tool))})
     return after
 
 
-def narrowed_by(messages: list[dict], homes: list[dict]) -> list[str]:
-    """What the homes on screen were narrowed by that the form has no field for."""
+def ranked(messages: list[dict]) -> bool:
+    """Whether homes were scored in these messages."""
+    return any(name == "score_listings_by_preferences" for i, _ in enumerate(messages) for name, *_ in _calls(messages, i))
+
+
+def narrowing(messages: list[dict], homes: list[dict]) -> dict[str, Any]:
+    """The filters on the homes on screen that the form has no field for."""
     wanted: dict[str, Any] = {}
-    fetched: dict[str, Any] = {}
     for i, _ in enumerate(messages):
         if _working_searches(messages, i):
-            wanted = fetched = _extras(get_last_rental_search_filters(messages[: _answered(messages, i)]) or {})
+            wanted = _extras(get_last_rental_search_filters(messages[: _answered(messages, i)]) or {})
         for name, arguments, _result in _calls(messages, i):
-            if name == APPLY_TOOL_NAME:
-                wanted = fetched
-            elif name == "filter_listings":
+            if name == "filter_listings":
                 wanted = {**wanted, **_extras(arguments)}
+    # The model can lift one without naming it, so only those that every home obeys count.
+    return {key: value for key, value in wanted.items() if _all_obey(homes, key, value)}
+
+
+def narrowed_by(messages: list[dict], homes: list[dict]) -> list[str]:
+    """The same, in words."""
+    limits = narrowing(messages, homes)
     lines = {
         "house_categories": lambda kinds: _only(kinds),
         "price_min": lambda value: f"At least {_money(value)}",
         "max_bathrooms": lambda value: f"At most {_count(value, 'bathroom')}",
         "max_sqft": lambda value: f"At most {value:,.0f} sq ft",
     }
-    return [say(wanted[key]) for key, say in lines.items() if key in wanted and _all_obey(homes, key, wanted[key])]
+    return [say(limits[key]) for key, say in lines.items() if key in limits]
 
 
 def changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
@@ -197,9 +205,9 @@ def _cities(filters: Mapping[str, Any], before: Sequence[str]) -> list[str]:
     return [known.get(city.lower(), city) for city in searched]
 
 
-def _limit(value: Any) -> float | None:
-    """A limit of the search. Zero is how the source says there is none."""
-    return value if _number(value) else None
+def _limit(field: str, value: Any) -> float | None:
+    """A limit of the search. Zero is how the source says there is none, and how the form does for bedrooms."""
+    return value if _number(value) or (field == "min_bedrooms" and _number(value) == 0) else None
 
 
 def _number(value: Any) -> float | None:

@@ -11,6 +11,7 @@ from typing import Any, Literal
 from rental_search_agent.adapter import SearchBackendError, search
 from rental_search_agent.capability_policy import CapabilityPolicy
 from rental_search_agent.client import _get_active_search_criteria_from_messages
+from rental_search_agent.filtering import filter_listings
 from rental_search_agent.logging_config import clear_run_id, get_run_id, log_stage, new_run_id, set_run_id
 from rental_search_agent.models import RentalSearchFilters
 from rental_search_agent.preference_apply import (
@@ -79,6 +80,7 @@ def run_preference_search(
     *,
     policy: CapabilityPolicy,
     fresh: bool = False,
+    only: Mapping[str, Any] | None = None,
     progress: ProgressCallback | None = None,
     checkpoint: Checkpoint | None = None,
     fetching: Callable[[], AbstractContextManager] = nullcontext,
@@ -89,7 +91,8 @@ def run_preference_search(
     called with a state worth saving if the run is cut short: once the search is counted,
     and again once the homes are fetched or the fetch has failed. ``fetching`` is entered
     around the part that costs money, charge and both checkpoints included; raise on entry
-    to call it off.
+    to call it off. ``only`` are filters that preferences cannot say, which a re-rank keeps to. With
+    it, even if empty, the preferences are all the limits there are, whatever chat said before.
     """
     save = checkpoint or (lambda _state: None)
     invoke_progress(progress, STAGE_PREPARE, PHASE_START)
@@ -99,7 +102,7 @@ def run_preference_search(
         return _rejected(state, None, request.warnings, progress)
     if request.kind == "rerank":
         with _named_run():
-            return _rerank(state, new_prefs, progress)
+            return _rerank(state, new_prefs, only, progress)
     if not policy.can_scrape():
         return _rejected(state, "scrape", [policy.scrape_denied_message()], progress)
     with _named_run():
@@ -219,13 +222,15 @@ def _failed(
 
 
 def _rerank(
-    state: SearchState, new_prefs: Mapping[str, Any], progress: ProgressCallback | None
+    state: SearchState, new_prefs: Mapping[str, Any], only: Mapping[str, Any] | None, progress: ProgressCallback | None
 ) -> PreferenceSearchOutcome:
     homes = state.raw_listings()
+    if only:
+        homes = filter_listings(homes, dict(only)).model_dump()["listings"]
     logger.info("Sidebar search start kind=rerank master=%d", len(homes))
     invoke_progress(progress, STAGE_PREPARE, PHASE_END)
     invoke_progress(progress, STAGE_SEARCH, PHASE_SKIP)
-    search_criteria = _get_active_search_criteria_from_messages(state.messages)
+    search_criteria = _get_active_search_criteria_from_messages(state.messages) if only is None else {}
     with log_stage(logger, "sidebar_rerank", master=len(homes)):
         result = apply_search_preferences(
             homes,

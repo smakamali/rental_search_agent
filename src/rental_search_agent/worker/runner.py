@@ -33,6 +33,7 @@ from rental_search_agent.worker.chat import ChatJob
 from rental_search_agent.worker.job import Job, Stop, utc_now
 from rental_search_agent.worker.messages import UNRANKED, missed_cities, people_warnings, step_failed
 from rental_search_agent.worker.summary import SummaryJob
+from rental_search_agent.workflows.chat_criteria import narrowing
 from rental_search_agent.workflows.preference_search import run_preference_search
 from rental_search_agent.workflows.state import SearchState
 
@@ -85,6 +86,7 @@ class SearchJob(Job):
             None,
             policy=CapabilityPolicy(principal=self.principal),
             fresh=self.fresh,
+            only=narrowing(self.before.messages, self.before.display_list),
             progress=self._progress,
             checkpoint=self._checkpoint,
             fetching=self._fetching,

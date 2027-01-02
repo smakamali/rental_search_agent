@@ -15,6 +15,7 @@ from rental_search_agent.db.limits import set_paused
 from rental_search_agent.db.models import Preferences, Run, RunEvent, Search, UsageEvent, User
 from rental_search_agent.db.runs import recover
 from rental_search_agent.worker.main import Worker
+from rental_search_agent.worker.messages import NO_TRIPS
 from tests.fixtures.sample_providers import sample_providers
 from tests.fixtures.scripted_model import ScriptedModel, call
 from tests.fixtures.service_data import CRITERIA
@@ -166,9 +167,15 @@ def test_narrowing_costs_no_search_and_the_form_follows(form, talk, sessions):
 
 def test_narrowed_by_what_the_form_cannot_show(form, talk):
     form()
-    done = talk("Nothing below 2300", _filter(price_min=2300), "Done.")
-    assert done.view["narrowed"] == ["At least $2,300"]
-    assert form("rerank", qualitative_preferences="balcony")["narrowed"] == []
+    done = talk("Nothing below 2700", _filter(price_min=2700), "Done.")
+    assert done.view["narrowed"] == ["At least $2,700"]
+    # Ranking again, which also happens by itself a day later, must not bring the others back.
+    again = form("rerank", qualitative_preferences="balcony")
+    assert again["narrowed"] == ["At least $2,700"]
+    assert {h["id"] for h in again["homes"]} == {h["id"] for h in done.homes}
+    assert len(talk("Show all again", _filter(price_min=2000), "Done.").homes) > len(done.homes)
+    fresh = form(action="search", fresh=True)
+    assert fresh["narrowed"] == [] and len(fresh["homes"]) > len(done.homes)
 
 
 def test_wishes_said_in_chat_are_in_the_form(form, talk):
@@ -184,6 +191,68 @@ def test_only_talk_leaves_the_search_alone(talk, ann):
     assert done.said == [("user", "What can you do?"), ("assistant", "I can search for homes.")]
     assert done.search.content_expires_at is not None  # what was said goes after 30 days too
     assert ann.client.get("/api/searches").json()[0]["home_count"] is None
+
+
+def test_a_conversation_goes_on_after_the_homes_expired(talk, form, sessions):
+    form()
+    with sessions.begin() as db:
+        db.execute(update(Search).values(content_expires_at=datetime.now(timezone.utc) - timedelta(days=1)))
+    done = talk("What can you do?", "I can search for homes.")
+    assert done.said == [("user", "What can you do?"), ("assistant", "I can search for homes.")]
+
+
+def test_a_new_search_starts_from_the_defaults(ann, talk, source):
+    defaults = {**CRITERIA, "cities": [], "budget_max": 2800, "proximity_preferences": "40 min by transit to Waterfront Station"}
+    assert ann.client.put("/api/account/defaults", json=defaults).status_code < 300
+    only_talk = talk("What can you do?", "I can search for homes.")
+    assert only_talk.search.criteria is None and only_talk.view["defaults"]["budget_max"] == 2800
+    done = talk("Vancouver", [call("rental_search", filters={"min_bedrooms": 2, "location": "Vancouver, BC", "price_max": 2800})], "Done.")
+    assert "Waterfront" in done.model.calls[0]["messages"][0]["content"]
+    assert done.view["criteria"]["proximity_preferences"] == defaults["proximity_preferences"]
+    assert any(home["proximity"] for home in done.search.state["display_list"])
+
+
+def test_talking_after_a_search_failed_keeps_what_was_asked_for(ann, talk, form, source):
+    asked = {"cities": ["Burnaby, BC"], "budget_max": 2345.0}
+    with patch.object(source, "search", side_effect=RuntimeError("down")):
+        form(**asked)
+    for _ in range(2):
+        view = talk("Why did that fail?", "The source is down.").view
+        assert asked.items() <= view["asked"].items() and view["homes"] is None
+    assert ann.client.get("/api/searches").json()[0]["criteria"]["cities"] == ["Burnaby, BC"]
+    # The assistant searches for just that: now there are homes, and nothing is left to ask for.
+    done = talk("Try again", [call("rental_search", filters={"min_bedrooms": 2, "location": "Burnaby, BC", "price_max": 2345})], "Done.")
+    assert asked.items() <= done.view["criteria"].items() and done.view["asked"] is None and done.homes is not None
+
+
+def test_talking_after_a_second_search_failed_keeps_both(talk, form, source):
+    before = form()
+    with patch.object(source, "search", side_effect=RuntimeError("down")):
+        form(cities=["Burnaby, BC"])
+    done = talk("Why did that fail?", "The source is down.")
+    assert done.view["asked"]["cities"] == ["Burnaby, BC"]
+    assert (done.view["criteria"], done.view["homes"]) == (before["criteria"], before["homes"])
+    done = talk("Under 2500", _filter(price_max=2500), "Done.")
+    assert done.view["asked"] is None and done.view["criteria"] == {**before["criteria"], "budget_max": 2500}
+
+
+def test_ranking_again_goes_by_the_form_and_not_by_an_older_limit(form, talk):
+    before = form()
+    assert len(talk("Under 2500", _filter(price_max=2500), "Done.").homes) < len(before["homes"])
+    done = talk("Rank all by balcony", [call("score_listings_by_preferences", preferences_text="balcony")], "Done.")
+    wanted = {**done.view["criteria"], "budget_max": 2900, "qualitative_preferences": "quiet"}
+    assert {h["id"] for h in form("rerank", **wanted)["homes"]} == {h["id"] for h in before["homes"]}
+
+
+def test_the_model_sees_each_home_once(form, talk):
+    view = form()
+    done = talk("Under 2800", _filter(price_max=2800), "Done.")
+    first, second = (
+        [json.loads(m["content"])["listings"] for m in sent["messages"] if m["role"] == "tool" and '"listings"' in m["content"]]
+        for sent in done.model.calls
+    )
+    assert [len(homes) for homes in first] == [len(view["homes"])]
+    assert [len(homes) for homes in second] == [len(done.homes)]
 
 
 def test_a_chat_search_that_finds_nothing(talk):
@@ -204,8 +273,18 @@ def test_homes_waiting_to_be_ranked_are_once_the_chat_ranks_them(ann, sessions, 
     with sessions.begin() as db:
         db.execute(update(Search).values(needs="ranking", warnings=[UNRANKED]))
     assert talk("Hello", "Hi.").view["needs"] == "ranking"
+    filtered = talk("Under 2800", _filter(price_max=2800), "Done.")  # with the scores they had
+    assert (filtered.view["needs"], filtered.view["warnings"]) == ("ranking", [UNRANKED])
     done = talk("Rank them", [call("score_listings_by_preferences", preferences_text="balcony")], "Ranked.")
     assert (done.view["needs"], done.view["warnings"]) == (None, [])
+
+
+def test_scoring_again_does_not_mend_missing_trips(sessions, talk, form):
+    form()
+    with sessions.begin() as db:
+        db.execute(update(Search).values(needs="ranking", warnings=[NO_TRIPS]))
+    done = talk("Rank them", [call("score_listings_by_preferences", preferences_text="balcony")], "Ranked.")
+    assert (done.view["needs"], done.view["warnings"]) == ("ranking", [NO_TRIPS])
 
 
 # --- Text as it is written ------------------------------------------------
@@ -434,12 +513,13 @@ def test_a_failure_after_a_paid_search_keeps_the_homes_and_the_conversation_goes
     assert asked == [m["tool_call_id"] for m in sent if m["role"] == "tool"]  # or the provider refuses it
 
 
-def test_a_failure_before_anything_was_done_gives_the_message_back(talk, sessions):
+def test_a_failure_before_anything_was_done_gives_the_message_back(talk, sessions, caplog):
     done = talk("Near 12 Main St", DOWN, DOWN)
     assert done.ended == ("failed", "assistant_unavailable")
     assert (done.view["unsent"], done.said, done.search.version) == ("Near 12 Main St", [], 0)
     assert _used(sessions, "chat_message") == 1  # it did run
-    assert "sk-1" not in json.dumps([done.view, done.events])
+    assert "sk-1" not in json.dumps([done.view, done.events]) + caplog.text
+    assert "APIConnectionError" in caplog.text  # or nobody could tell why
     assert talk("Again", "Hi.").view["unsent"] is None
 
 

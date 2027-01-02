@@ -63,7 +63,8 @@ def test_a_city_named_without_its_province_is_the_same_city():
 
 def test_zero_means_any():
     after = _after(_search(min_bedrooms=0, max_bedrooms=0, price_max=0))
-    assert (after["min_bedrooms"], after["max_bedrooms"], after["budget_max"]) == (None, None, None)
+    # The form takes no choice of bedrooms for an unfinished one, and has "any" for 0.
+    assert (after["min_bedrooms"], after["max_bedrooms"], after["budget_max"]) == (0, None, None)
 
 
 def test_a_failed_search_changes_nothing():
@@ -239,9 +240,9 @@ def test_no_longer_narrowed_once_other_homes_are_back():
     assert narrowed_by([*messages, *calls(_filter(HOMES, proximity_rules=[]))], HOMES) == []
 
 
-def test_no_longer_narrowed_after_the_form_ranks_again():
-    messages = [*OLD, *calls(_filter([], house_categories=["townhouse"])), *OLD[2:]]
-    assert narrowed_by(messages, []) == []
+def test_still_narrowed_after_the_form_ranks_again():
+    messages = [*OLD, *calls(_filter(TOWNHOUSES, house_categories=["townhouse"])), *OLD[2:]]
+    assert narrowed_by(messages, TOWNHOUSES) == ["Townhouses only"]
 
 
 def test_a_filter_that_failed_narrowed_nothing():

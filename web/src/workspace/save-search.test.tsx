@@ -69,3 +69,10 @@ test("deleting asks first, then goes back to the list", async () => {
   expect(client.remove).toHaveBeenCalledWith("s1");
   expect(queries.getQueryData(["search", "s1"])).toBeUndefined();
 });
+
+test("a search that was only talked about is offered a plain name", async () => {
+  const view = aView({ homes: null });
+  open({ ...view, criteria: { ...view.criteria, cities: [] } });
+  await press("Save search");
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("New search");
+});

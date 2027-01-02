@@ -1472,6 +1472,8 @@ def run_tool(
         preferences_text = (arguments.get("preferences_text") or "").strip()
         if not listing or not isinstance(listing, dict):
             return json.dumps({"error": "listing is required and must be a non-empty object."})
+        # The model may have seen, or repeated, only a part of it.
+        listing = next((home for home in current_listings or [] if home.get("id") == listing.get("id")), listing)
         if not preferences_text:
             return json.dumps({"error": "preferences_text is required and must be non-empty."})
         stored = _load_preferences_from_file()
@@ -1935,6 +1937,7 @@ def run_agent_step_events(
     progress=None,
     checkpoint: StepCheckpoint | None = None,
     max_rounds: int | None = None,
+    shown: Callable[[list[dict]], list[dict]] | None = None,
 ) -> Iterator[dict]:
     """Generator version of run_agent_step that reports live progress. Yields:
       {"type": "round_start"} - before each LLM call. A "round" is one LLM call plus any tool
@@ -1963,6 +1966,8 @@ def run_agent_step_events(
     that is valid to continue from.
 
     ``max_rounds`` bounds what one message can cost: in the last round the model may only reply.
+
+    ``shown`` makes what the model is sent from the conversation, which itself stays whole.
     """
     own_run_id = get_run_id() is None
     if own_run_id:
@@ -1977,6 +1982,7 @@ def run_agent_step_events(
             progress=progress,
             checkpoint=checkpoint,
             max_rounds=max_rounds,
+            shown=shown,
         )
     finally:
         if own_run_id:
@@ -1992,6 +1998,7 @@ def _run_agent_step_events_body(
     progress=None,
     checkpoint: StepCheckpoint | None = None,
     max_rounds: int | None = None,
+    shown: Callable[[list[dict]], list[dict]] | None = None,
 ) -> Iterator[dict]:
     """Inner agent-step generator; caller owns run_id lifecycle."""
     last_listing_state: dict | None = None
@@ -2004,8 +2011,9 @@ def _run_agent_step_events_body(
         last_round = rounds == max_rounds
         yield {"type": "round_start"}
         logger.debug("Calling LLM (model=%s)...", model)
+        sent = shown(messages) if shown else messages
         result = yield from _call_llm(
-            client, model, messages, stream=stream, tool_choice="none" if last_round else "auto"
+            client, model, sent, stream=stream, tool_choice="none" if last_round else "auto"
         )
         if result is None:
             logger.warning("LLM returned empty choices (possible API error or context too long); aborting step.")
@@ -2088,7 +2096,7 @@ def _run_agent_step_events_body(
                         len(filter_source or []),
                         use_master,
                     )
-                elif name == "summarize_listings":
+                elif name in ("summarize_listings", "analyze_listing_preferences"):
                     filter_source = current_listings
                 elif name == "score_listings_by_preferences":
                     filter_source = overlay_enrichment_on_master(
@@ -2383,6 +2391,10 @@ def _run_agent_step_events_body(
                             _splice_apply_before_ask_user(
                                 assistant_msg, tool_results, pending_apply_result
                             )
+                        # Nobody will answer the calls after it, and a provider refuses a
+                        # conversation with a call that has no answer.
+                        kept = {tc["id"], *(result["tool_call_id"] for result in tool_results)}
+                        assistant_msg["tool_calls"] = [c for c in assistant_msg["tool_calls"] if c["id"] in kept]
                         workflow.finish()
                         yield {
                             "type": "done",
