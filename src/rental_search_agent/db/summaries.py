@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -38,16 +39,30 @@ def question_about(search: Search, listing_id: str) -> Question | None:
 
     Trips are left out: their times may not be kept, and the screen shows them beside the summary.
     """
+    return next(_questions(search, [listing_id]), None)
+
+
+def _questions(search: Search, listing_ids: Collection[str]) -> Iterator[Question]:
     state = state_from_json(search.state)
-    home = next((home for home in state.display_list if home.get("id") == listing_id), None)
-    if home is None:
-        return None
-    home = {**home, "proximity": None}
     wanted = {**(search.criteria or no_criteria().model_dump()), "proximity_preferences": ""}
     wishes = "\n".join(changes(no_criteria().model_dump(), wanted)) or "Nothing in particular."
     context = "\n".join(item.text for item in said(state.messages) if item.kind == "user")[-CONTEXT_CHARS:]
-    asked = json.dumps([_VERSION, listing_to_text_blob(home), wishes, context])
-    return Question(home, wishes, context, hashlib.sha256(asked.encode()).hexdigest())
+    for home in state.display_list:
+        if home.get("id") in listing_ids:
+            home = {**home, "proximity": None}
+            asked = json.dumps([_VERSION, listing_to_text_blob(home), wishes, context])
+            yield Question(home, wishes, context, hashlib.sha256(asked.encode()).hexdigest())
+
+
+def fitting_summaries(db: Session, search: Search) -> dict[str, dict[str, Any]]:
+    """What is written about the homes on screen and still fits, by home."""
+    written = {row.listing_id: row for row in db.scalars(select(Summary).where(Summary.search_id == search.id))}
+    questions = _questions(search, written) if written else ()
+    return {
+        question.home["id"]: written[question.home["id"]].result
+        for question in questions
+        if question.fingerprint == written[question.home["id"]].fingerprint
+    }
 
 
 def find_summary(db: Session, search_id: UUID, listing_id: str, fingerprint: str) -> dict[str, Any] | None:

@@ -81,7 +81,8 @@ def new_search(db: Session, user_id: UUID) -> UUID:
     """An empty search: one they never used, or a new one."""
     db.execute(select(User.id).where(User.id == user_id).with_for_update())  # two clicks, one search
     used = exists().where(Run.search_id == Search.id)
-    empty = db.scalar(select(Search.id).where(Search.user_id == user_id, Search.criteria.is_(None), ~used).limit(1))
+    untouched = Search.criteria.is_(None) & Search.title.is_(None) & ~Search.saved & ~used
+    empty = db.scalar(select(Search.id).where(Search.user_id == user_id, untouched).limit(1))
     if empty:
         return empty
     search = Search(user_id=user_id)
@@ -91,11 +92,15 @@ def new_search(db: Session, user_id: UUID) -> UUID:
 
 
 def list_searches(db: Session, user_id: UUID) -> Sequence[Row]:
+    """Every saved search, then the newest of the others."""
     asked = select(Run.criteria).where(Run.search_id == Search.id).order_by(Run.created_at.desc(), Run.id).limit(1)
     criteria = func.coalesce(Search.criteria, asked.scalar_subquery(), type_=JSONB).label("criteria")
-    columns = (Search.id, criteria, Search.home_count, Search.expired, Search.updated_at)
-    newest = Search.updated_at.desc(), Search.id
-    return db.execute(select(*columns).where(Search.user_id == user_id).order_by(*newest).limit(LIST_LIMIT)).all()
+    columns = (Search.id, Search.title, Search.saved, criteria, Search.home_count, Search.expired, Search.updated_at)
+    theirs = select(*columns).where(Search.user_id == user_id).order_by(Search.updated_at.desc(), Search.id)
+    return [
+        *db.execute(theirs.where(Search.saved)),
+        *db.execute(theirs.where(~Search.saved).limit(LIST_LIMIT)),
+    ]
 
 
 def save_state(

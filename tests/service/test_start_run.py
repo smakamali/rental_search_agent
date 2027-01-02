@@ -163,3 +163,24 @@ def test_a_run_needs_a_key(ann):
     body = {"action": "search", "criteria": CRITERIA, "base_version": 0}
     for headers in ({}, {"Idempotency-Key": ""}, {"Idempotency-Key": "k" * 101}):
         assert _problem(ann.client.post(f"/api/searches/{ann.search_id}/runs", json=body, headers=headers)) == (422, "invalid")
+
+
+# --- Searching again ------------------------------------------------------
+
+
+def test_searching_again_with_the_same_criteria_is_a_paid_search(ann):
+    ann.found_homes()
+    assert ann.run("search", fresh=True).status_code == 202
+    assert ann.usage() == [("city_search", 1)]
+
+
+def test_searching_again_is_not_taken_for_a_message(ann):
+    ann.found_homes()
+    ann.run("search", fresh=True)
+    view = ann.client.get(f"/api/searches/{ann.search_id}").json()
+    assert (view["active_run"]["action"], view["active_run"]["message"]) == ("search", None)
+
+
+def test_a_fresh_ranking_makes_no_sense(ann):
+    ann.found_homes()
+    assert _problem(ann.run("rerank", fresh=True)) == (409, "stale")

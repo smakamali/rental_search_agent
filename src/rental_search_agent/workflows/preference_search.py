@@ -55,6 +55,8 @@ def plan_preference_search(
     state: SearchState,
     new_prefs: Mapping[str, Any],
     previous_prefs: Mapping[str, Any] | None,
+    *,
+    fresh: bool = False,
 ) -> SidebarSearchRequest:
     """Decide whether these preferences need a fetch, a re-rank, or more input.
 
@@ -66,6 +68,7 @@ def plan_preference_search(
         previous_prefs if state.fetched_prefs is None else state.fetched_prefs,
         has_master=bool(state.raw_listings()),
         last_filters=state.last_filters(),
+        fresh=fresh,
     )
 
 
@@ -75,11 +78,12 @@ def run_preference_search(
     previous_prefs: Mapping[str, Any] | None,
     *,
     policy: CapabilityPolicy,
+    fresh: bool = False,
     progress: ProgressCallback | None = None,
     checkpoint: Checkpoint | None = None,
     fetching: Callable[[], AbstractContextManager] = nullcontext,
 ) -> PreferenceSearchOutcome:
-    """Fetch when the search itself changed, otherwise re-rank the homes already fetched.
+    """Fetch when the search itself changed or ``fresh`` asks for it, otherwise re-rank the homes already fetched.
 
     Bind ``session_runtime`` first and keep the whole run on one thread. ``checkpoint`` is
     called with a state worth saving if the run is cut short: once the search is counted,
@@ -89,7 +93,7 @@ def run_preference_search(
     """
     save = checkpoint or (lambda _state: None)
     invoke_progress(progress, STAGE_PREPARE, PHASE_START)
-    request = plan_preference_search(state, new_prefs, previous_prefs)
+    request = plan_preference_search(state, new_prefs, previous_prefs, fresh=fresh)
     if request.kind == "error":
         logger.warning("Sidebar search rejected: %s", request.warnings)
         return _rejected(state, None, request.warnings, progress)

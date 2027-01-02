@@ -234,3 +234,66 @@ def test_nothing_expires_under_a_run(sessions, saved, days):
         db.add(Run(user_id=user_id, search_id=search_id, kind="rerank", status="running", idempotency_key="1", criteria=CRITERIA))
     search = _open(sessions, user_id, search_id, NOW + timedelta(days=days))
     assert "23 min" in json.dumps(search.state) and search.expired is False
+
+
+# --- Naming, saving and deleting ------------------------------------------
+
+
+def test_naming_and_saving(client_for, saved):
+    _, search_id = saved(now=datetime.now(timezone.utc))
+    client, url = client_for("a@x.com"), f"/api/searches/{search_id}"
+    before = client.get(url).json()
+    assert (before["title"], before["saved"]) == (None, False)
+    assert client.patch(url, json={"title": "  Near work ", "saved": True}).status_code == 204
+    after = client.get(url).json()
+    assert after == {**before, "title": "Near work", "saved": True}  # the version too, so no other tab is out of date
+    assert client.patch(url, json={"saved": False}).status_code == 204
+    assert [(s["title"], s["saved"]) for s in client.get("/api/searches").json()] == [("Near work", False)]
+
+
+@pytest.mark.parametrize("change", [{"title": ""}, {"title": "   "}, {"title": "x" * 81}, {}, {"title": None}])
+def test_a_name_has_to_say_something(client_for, saved, change):
+    _, search_id = saved()
+    assert client_for("a@x.com").patch(f"/api/searches/{search_id}", json=change).status_code == 422
+
+
+def test_saved_searches_come_first_and_are_never_left_out(client_for, saved, sessions):
+    ids = [str(saved(now=NOW + timedelta(minutes=i))[1]) for i in range(54)]
+    with sessions.begin() as db:
+        for old in ids[:2]:
+            db.get(Search, UUID(old)).saved = True
+    listed = [row["id"] for row in client_for("a@x.com").get("/api/searches").json()]
+    assert listed[:2] == [ids[1], ids[0]] and listed[2:] == ids[:3:-1]
+
+
+def test_deleting_a_search(client_for, saved, sessions):
+    _, search_id = saved(now=datetime.now(timezone.utc))
+    client = client_for("a@x.com")
+    assert client.delete(f"/api/searches/{search_id}").status_code == 204
+    assert client.get(f"/api/searches/{search_id}").status_code == 404 and client.get("/api/searches").json() == []
+    assert client.delete(f"/api/searches/{search_id}").status_code == 404
+
+
+def test_deleting_gives_back_what_was_not_started_and_counts_the_rest(ann, sessions):
+    """A run a worker has begun may have been paid for."""
+    for status, units in (("queued", 0), ("running", 1)):
+        run_id = ann.run().json()["run_id"]
+        with sessions.begin() as db:
+            run = db.get(Run, UUID(run_id))
+            run.status, run.worker = status, None if status == "queued" else "w1"
+        ann.client.delete(f"/api/searches/{ann.search_id}")
+        assert ann.usage()[-1] == ("city_search", units) and ann.runs() == 0
+        ann.search_id = ann.client.post("/api/searches").json()["id"]
+
+
+def test_nobody_else_can_name_save_or_delete_it(client_for, saved):
+    _, search_id = saved()
+    url, other = f"/api/searches/{search_id}", client_for("b@x.com")
+    assert other.patch(url, json={"saved": True}).status_code == 404 and other.delete(url).status_code == 404
+
+
+def test_an_empty_search_that_was_named_is_not_handed_out_as_new(client_for):
+    client = client_for("a@x.com")
+    first = client.post("/api/searches").json()["id"]
+    client.patch(f"/api/searches/{first}", json={"title": "Later"})
+    assert client.post("/api/searches").json()["id"] != first

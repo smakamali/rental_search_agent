@@ -10,9 +10,18 @@ from fastapi import APIRouter, Header, Response
 
 from rental_search_agent.api import views
 from rental_search_agent.api.deps import Db, Invited, Settings
-from rental_search_agent.api.schemas import Message, NewRun, NewSearch, Region, RunRequest, SearchSummary, SearchView
+from rental_search_agent.api.schemas import (
+    Message,
+    NewRun,
+    NewSearch,
+    Region,
+    RunRequest,
+    SearchChange,
+    SearchSummary,
+    SearchView,
+)
 from rental_search_agent.db import searches as store
-from rental_search_agent.db.runs import start_chat, start_run
+from rental_search_agent.db.runs import delete_search, start_chat, start_run
 
 router = APIRouter(prefix="/api")
 
@@ -46,6 +55,21 @@ def get_search(search_id: str, user: Invited, db: Db) -> SearchView:
     return view
 
 
+@router.patch("/searches/{search_id}", status_code=204)
+def change_search(search_id: str, body: SearchChange, user: Invited, db: Db) -> None:
+    """Name it, or keep it at the top of the list. The homes stay as they are."""
+    search = store.lock_search(db, user.id, parse_id(search_id))
+    for name, value in body.model_dump(exclude_none=True).items():
+        setattr(search, name, value)
+    db.commit()
+
+
+@router.delete("/searches/{search_id}", status_code=204)
+def remove_search(search_id: str, user: Invited, db: Db) -> None:
+    delete_search(db, user.id, parse_id(search_id), datetime.now(timezone.utc))
+    db.commit()
+
+
 @router.post("/searches/{search_id}/runs", status_code=202)
 def run_search(
     search_id: str,
@@ -64,6 +88,7 @@ def run_search(
         key=idempotency_key,
         action=body.action,
         criteria=body.criteria,
+        fresh=body.fresh,
         base_version=body.base_version,
         now=datetime.now(timezone.utc),
     )

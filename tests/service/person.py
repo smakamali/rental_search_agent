@@ -24,13 +24,13 @@ class Person:
             search.active_at = now
         return self
 
-    def run(self, action="search", key=None, version=None, search_id=None, **criteria):
+    def run(self, action="search", key=None, version=None, search_id=None, fresh=False, **criteria):
         if version is None:
             version = self.client.get(f"/api/searches/{self.search_id}").json()["version"]
         return self.client.post(
             f"/api/searches/{search_id or self.search_id}/runs",
             headers={"Idempotency-Key": key or str(uuid4())},
-            json={"action": action, "criteria": {**CRITERIA, **criteria}, "base_version": version},
+            json={"action": action, "criteria": {**CRITERIA, **criteria}, "base_version": version, "fresh": fresh},
         )
 
     def finish_runs(self):

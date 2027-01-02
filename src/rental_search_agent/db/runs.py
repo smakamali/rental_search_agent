@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from rental_search_agent.api.views import criteria_to_prefs, no_criteria
 from rental_search_agent.db.limits import is_paused, refund, reserve
 from rental_search_agent.db.models import ACTIVE, Run, RunEvent, Search
-from rental_search_agent.db.searches import NotFound, active_run, open_search
+from rental_search_agent.db.searches import NotFound, active_run, lock_search, open_search
 from rental_search_agent.db.state_codec import state_from_json
 from rental_search_agent.db.summaries import find_summary, question_about
 from rental_search_agent.models import RentalSearchFilters
@@ -59,6 +59,7 @@ def start_run(
     key: str,
     action: str,
     criteria: Criteria,
+    fresh: bool = False,
     base_version: int,
     now: datetime,
 ) -> Run:
@@ -66,10 +67,17 @@ def start_run(
     search, repeated = _ready(db, user_id, search_id, key, base_version, now)
     if repeated:
         return repeated
-    planned, units = _plan(search, criteria)
+    planned, units = _plan(search, criteria, fresh)
     if planned != action:
         raise Stale
-    run = Run(search_id=search_id, user_id=user_id, kind=action, idempotency_key=key, criteria=criteria.model_dump())
+    run = Run(
+        search_id=search_id,
+        user_id=user_id,
+        kind=action,
+        idempotency_key=key,
+        criteria=criteria.model_dump(),
+        request={"fresh": True} if fresh else None,
+    )
     return _queue(db, settings, run, "city_search" if action == "search" else "ranking", units, now)
 
 
@@ -155,9 +163,9 @@ def _queue(db: Session, settings: ServiceSettings, run: Run, kind: str, units: i
     return run
 
 
-def _plan(search: Search, criteria: Criteria) -> tuple[str, int]:
+def _plan(search: Search, criteria: Criteria, fresh: bool) -> tuple[str, int]:
     """What these criteria need, worked out the way the worker will, and how many units that is."""
-    request = plan_preference_search(state_from_json(search.state), criteria_to_prefs(criteria), None)
+    request = plan_preference_search(state_from_json(search.state), criteria_to_prefs(criteria), None, fresh=fresh)
     if request.kind == "rerank":
         return "rerank", 1
     if request.kind == "error":
@@ -272,6 +280,15 @@ def events_after(db: Session, run_id: UUID, after: int) -> tuple[list[tuple[int 
         return events, False
     # Over, but the last event was already sent or has been cleaned up. Say how it ended.
     return [*events, (None, *_ending(found.error_code))], True
+
+
+def delete_search(db: Session, user_id: UUID, search_id: UUID, now: datetime) -> None:
+    """Delete a search and its runs. A worker on one of them finds it gone. What was used still counts."""
+    search = lock_search(db, user_id, search_id)
+    waiting = select(Run.id).where(Run.search_id == search_id, Run.status == "queued")
+    for run_id in db.scalars(waiting).all():
+        request_cancel(db, user_id, run_id, now)
+    db.delete(search)
 
 
 def request_cancel(db: Session, user_id: UUID, run_id: UUID, now: datetime) -> None:

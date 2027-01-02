@@ -73,6 +73,8 @@ def search_view(search: Search, active_run: Run | None, asked: dict | None, unse
     searched = state.fetched_prefs is not None
     return SearchView(
         id=search.id,
+        title=search.title,
+        saved=search.saved,
         version=search.version,
         criteria=_criteria(search.criteria),
         asked=asked and _criteria(asked),
@@ -84,7 +86,7 @@ def search_view(search: Search, active_run: Run | None, asked: dict | None, unse
         expired=search.expired,
         active_run=active_run
         and ActiveRun(
-            id=active_run.id, action=active_run.kind, message=active_run.request and message_text(active_run.request)
+            id=active_run.id, action=active_run.kind, message=message_text(active_run.request or {}) or None
         ),
         searched_at=search.fetched_at if searched else None,
         narrowed=narrowed_by(state.messages, state.display_list) if searched else [],

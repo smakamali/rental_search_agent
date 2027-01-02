@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from rental_search_agent.db.state_codec import clean_json
 from rental_search_agent.models import MAX_SEARCH_LOCATION_CHARS, MAX_SEARCH_LOCATIONS
@@ -65,6 +65,7 @@ class Criteria(BaseModel):
 _Text = Annotated[str, AfterValidator(clean_json)]
 _City = Annotated[_Text, Field(max_length=MAX_SEARCH_LOCATION_CHARS, pattern=r"^[^;]*[^;\s][^;]*$")]
 _Wish = Annotated[_Text, Field(max_length=500)]  # longer costs more to read
+_Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), AfterValidator(clean_json)]
 _Money = Annotated[float, Field(ge=0, le=1e9, allow_inf_nan=False)]
 _Rooms = Annotated[int, Field(ge=0, le=100)]
 
@@ -87,6 +88,7 @@ class RunRequest(BaseModel):
     action: Literal["search", "rerank"] = Field(description="What the button said. Refused when it needs the other.")
     criteria: RequestedCriteria
     base_version: int = Field(description="The version of the search that the browser was showing.")
+    fresh: bool = Field(default=False, description="Get new listings even when the criteria are the same.")
 
 
 class Message(BaseModel):
@@ -223,6 +225,8 @@ class ChatItem(BaseModel):
 
 class SearchView(BaseModel):
     id: UUID
+    title: str | None
+    saved: bool
     version: int
     criteria: Criteria = Field(description="What the homes were searched with.")
     asked: Criteria | None = Field(description="What was asked for last, when the homes do not answer it yet.")
@@ -241,10 +245,23 @@ class SearchView(BaseModel):
 
 class SearchSummary(BaseModel):
     id: UUID
+    title: str | None
+    saved: bool
     criteria: Criteria
     home_count: int | None
     expired: bool
     updated_at: datetime
+
+
+class SearchChange(BaseModel):
+    title: _Name | None = None
+    saved: bool | None = None
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> SearchChange:
+        if self.title is None and self.saved is None:
+            raise ValueError("nothing to change")
+        return self
 
 
 class NewSearch(BaseModel):

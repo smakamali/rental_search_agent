@@ -73,7 +73,8 @@ def _end(sessions: sessionmaker[Session], run_id: UUID, worker: str, code: str) 
 class SearchJob(Job):
     """A search or a new ranking, asked for in the form."""
 
-    def load(self, _run: Run, search: Search) -> None:
+    def load(self, run: Run, search: Search) -> None:
+        self.fresh = bool((run.request or {}).get("fresh"))
         self.before = state_from_json(search.state)
 
     def work(self) -> None:
@@ -83,6 +84,7 @@ class SearchJob(Job):
             criteria_to_prefs(Criteria.model_validate(self.criteria)),
             None,
             policy=CapabilityPolicy(principal=self.principal),
+            fresh=self.fresh,
             progress=self._progress,
             checkpoint=self._checkpoint,
             fetching=self._fetching,

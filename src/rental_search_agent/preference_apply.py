@@ -191,9 +191,13 @@ def prepare_sidebar_search(
     *,
     has_master: bool,
     last_filters: Mapping[str, Any] | None,
+    fresh: bool = False,
 ) -> SidebarSearchRequest:
-    """Decide scrape vs re-rank and build filters when a scrape is needed."""
-    if has_master and not scrape_prefs_changed(previous_prefs, new_prefs):
+    """Decide scrape vs re-rank and build filters when a scrape is needed.
+
+    ``fresh`` asks for new listings even when nothing changed.
+    """
+    if has_master and not fresh and not scrape_prefs_changed(previous_prefs, new_prefs):
         return SidebarSearchRequest(kind="rerank", spinner="Updating rankings...")
 
     if not has_master or not last_filters:
