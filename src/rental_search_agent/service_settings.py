@@ -94,6 +94,8 @@ def check_startup(settings: ServiceSettings, permissions: SourcePermissions) -> 
     if not permissions.ai_text_allowed:
         raise StartupError("This listing source does not allow AI use of its text. Running without it is not built yet.")
     if settings.app_env == "local":
+        if settings.dev_sign_in and address.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise StartupError("DEV_SIGN_IN lets anyone in as anyone. It works only with PUBLIC_ORIGIN on localhost.")
         return
     if settings.dev_sign_in:
         raise StartupError("DEV_SIGN_IN lets anyone in as anyone. It works only with APP_ENV=local.")

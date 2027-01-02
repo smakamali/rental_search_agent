@@ -60,3 +60,9 @@ def test_the_public_address_is_only_an_address(origin):
 def test_a_source_that_forbids_ai_text_is_refused_until_that_is_built():
     with pytest.raises(StartupError, match="AI"):
         check_startup(HOSTED, replace(APIFY, ai_text_allowed=False))
+
+
+@pytest.mark.parametrize("origin", ["https://homes.example", "http://192.168.1.20:3100", "http://localhost.homes.example"])
+def test_dev_sign_in_stays_on_this_computer(origin):
+    with pytest.raises(StartupError, match="DEV_SIGN_IN"):
+        check_startup(replace(HOSTED, app_env="local", public_origin=origin, dev_sign_in=True), APIFY)

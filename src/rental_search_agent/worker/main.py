@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -38,6 +38,7 @@ class Worker:
         self.settings, self.sessions = settings, sessions
         self.name = f"{socket.gethostname()}-{os.getpid()}-{uuid4().hex[:6]}"
         self.retry_after = 2.0
+        self._doing: set[UUID] = set()
         self._stopping = threading.Event()
         self._finished = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -49,7 +50,11 @@ class Worker:
             run_id = run and run.id
         if run_id is None:
             return False
-        execute(run_id, worker=self.name, sessions=self.sessions, settings=self.settings)
+        self._doing.add(run_id)
+        try:
+            execute(run_id, worker=self.name, sessions=self.sessions, settings=self.settings)
+        finally:
+            self._doing.discard(run_id)
         return True
 
     def start(self) -> None:
@@ -92,7 +97,7 @@ class Worker:
         """Keep the lease on our runs, and give up on runs whose worker stopped doing so."""
         now = datetime.now(timezone.utc)
         with self.sessions.begin() as db:
-            renew(db, self.name, now)
+            renew(db, self.name, list(self._doing), now)
         with self.sessions.begin() as db:
             recover(db, now)
 

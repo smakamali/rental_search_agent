@@ -220,8 +220,8 @@ def test_a_dead_worker_fails_the_run_and_does_not_replay_it(ann, worker, session
     now = datetime.now(timezone.utc)
     with sessions.begin() as db:
         assert recover(db, now + timedelta(seconds=55)) == 0
-        renew(db, "w1", now + timedelta(seconds=55))
-        renew(db, "another", now + timedelta(hours=9))
+        renew(db, "w1", [UUID(run_id)], now + timedelta(seconds=55))
+        renew(db, "another", [UUID(run_id)], now + timedelta(hours=9))
         assert recover(db, now + timedelta(seconds=100)) == 0
         assert recover(db, now + timedelta(seconds=120)) == 1
     left = Result(ann, sessions, run_id)
@@ -355,3 +355,55 @@ def test_a_lost_database_connection_does_not_end_the_worker(ann, worker, session
     finally:
         worker.stop(timeout=10)
     assert "OperationalError" in caplog.text
+
+
+def test_a_run_whose_end_could_not_be_written_is_given_up(ann, worker, sessions):
+    """The worker is alive, so its name alone must not keep an abandoned run going."""
+    run_id = ann.run().json()["run_id"]
+    lost = OperationalError("", {}, Exception("connection"))
+    with patch("rental_search_agent.worker.runner.finish", side_effect=lost), pytest.raises(OperationalError):
+        worker.run_one()
+    with sessions.begin() as db:
+        db.execute(update(Run).values(lease_until=datetime.now(timezone.utc) - timedelta(seconds=1)))
+    worker._beat()
+    done = Result(ann, sessions, run_id)
+    assert (done.run.status, done.run.error_code) == ("failed", "worker_lost")
+    assert ann.run(budget_max=2500).status_code == 202
+
+
+def test_a_run_under_way_keeps_its_lease(ann, worker, sessions, source):
+    run_id, fetch = ann.run().json()["run_id"], source.search
+
+    def long(filters):
+        with sessions.begin() as db:
+            db.execute(update(Run).values(lease_until=datetime.now(timezone.utc) + timedelta(seconds=5)))
+        worker._beat()
+        return fetch(filters)
+
+    with patch.object(source, "search", side_effect=long):
+        worker.run_one()
+    assert Result(ann, sessions, run_id).run.status == "succeeded"
+
+
+# --- What was asked for ---------------------------------------------------
+
+
+def test_what_was_typed_is_kept_while_a_first_search_runs_and_after_it_fails(ann, go, sessions, source):
+    asked = {"cities": ["Burnaby, BC"], "budget_max": 2345.0, "proximity_preferences": "20 min walk to Main St"}
+    ann.run(**asked)
+    view = ann.client.get(f"/api/searches/{ann.search_id}").json()
+    assert {k: view["asked"][k] for k in asked} == asked and view["criteria"]["cities"] == []
+    ann.finish_runs()
+    with patch.object(source, "search", side_effect=RuntimeError("down")):
+        view = go(**asked).view
+    assert {k: view["asked"][k] for k in asked} == asked and view["homes"] is None
+    assert ann.client.get("/api/searches").json()[0]["criteria"]["cities"] == ["Burnaby, BC"]
+    assert ann.client.post("/api/searches").json()["id"] != ann.search_id  # a new search starts empty
+
+
+def test_nothing_else_was_asked_for_once_the_homes_answer_it(go, source):
+    assert go().view["asked"] is None
+    with patch.object(source, "search", side_effect=RuntimeError("down")):
+        assert go(budget_max=2000).view["asked"]["budget_max"] == 2000
+    done = go("rerank", qualitative_preferences="quiet")
+    assert done.view["asked"] is None and done.view["criteria"]["qualitative_preferences"] == "quiet"

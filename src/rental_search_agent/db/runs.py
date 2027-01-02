@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -118,8 +119,10 @@ def claim(db: Session, worker: str, now: datetime) -> Run | None:
     return run
 
 
-def renew(db: Session, worker: str, now: datetime) -> None:
-    db.execute(update(Run).where(Run.status == "running", Run.worker == worker).values(lease_until=now + LEASE))
+def renew(db: Session, worker: str, run_ids: Collection[UUID], now: datetime) -> None:
+    """Keep the runs a worker is doing. One it has dropped must lapse, or its search would stay busy."""
+    ours = (Run.status == "running") & (Run.worker == worker) & Run.id.in_(run_ids)
+    db.execute(update(Run).where(ours).values(lease_until=now + LEASE))
 
 
 def recover(db: Session, now: datetime) -> int:

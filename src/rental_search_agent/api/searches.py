@@ -40,7 +40,7 @@ def create_search(user: Invited, db: Db) -> NewSearch:
 @router.get("/searches/{search_id}")
 def get_search(search_id: str, user: Invited, db: Db) -> SearchView:
     search = store.open_search(db, user.id, parse_id(search_id), datetime.now(timezone.utc))
-    view = views.search_view(search, store.active_run(db, search.id))
+    view = views.search_view(search, store.active_run(db, search.id), store.asked_for(db, search))
     db.commit()
     return view
 

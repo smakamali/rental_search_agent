@@ -64,13 +64,14 @@ def home_from_listing(listing: dict) -> Home:
     )
 
 
-def search_view(search: Search, active_run: Run | None) -> SearchView:
+def search_view(search: Search, active_run: Run | None, asked: dict | None) -> SearchView:
     state = state_from_json(search.state)
     searched = state.fetched_prefs is not None
     return SearchView(
         id=search.id,
         version=search.version,
         criteria=_criteria(search.criteria),
+        asked=asked and _criteria(asked),
         fetch_fields=FETCH_FIELDS,
         homes=[home_from_listing(home) for home in state.display_list] if searched else None,
         warnings=search.warnings,

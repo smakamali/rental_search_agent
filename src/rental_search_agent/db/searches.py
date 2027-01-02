@@ -8,7 +8,8 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, exists, select
+from sqlalchemy import Row, exists, func, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from rental_search_agent.db.models import ACTIVE, Run, Search, User
@@ -26,6 +27,13 @@ class NotFound(Exception):
 
 def active_run(db: Session, search_id: UUID) -> Run | None:
     return db.scalar(select(Run).where(Run.search_id == search_id, Run.status.in_(ACTIVE)))
+
+
+def asked_for(db: Session, search: Search) -> dict | None:
+    """What the newest run was asked for, when it did not get as far as saving homes for it."""
+    newest = select(Run.status, Run.criteria).where(Run.search_id == search.id).order_by(Run.created_at.desc(), Run.id)
+    run = db.execute(newest.limit(1)).one_or_none()
+    return run.criteria if run and run.status != "succeeded" and run.criteria != search.criteria else None
 
 
 def lock_search(db: Session, user_id: UUID, search_id: UUID) -> Search:
@@ -50,10 +58,10 @@ def open_search(db: Session, user_id: UUID, search_id: UUID, now: datetime) -> S
 
 
 def new_search(db: Session, user_id: UUID) -> UUID:
-    """An empty search: one they already have, or a new one."""
+    """An empty search: one they never used, or a new one."""
     db.execute(select(User.id).where(User.id == user_id).with_for_update())  # two clicks, one search
-    running = exists().where(Run.search_id == Search.id, Run.status.in_(ACTIVE))
-    empty = db.scalar(select(Search.id).where(Search.user_id == user_id, Search.criteria.is_(None), ~running).limit(1))
+    used = exists().where(Run.search_id == Search.id)
+    empty = db.scalar(select(Search.id).where(Search.user_id == user_id, Search.criteria.is_(None), ~used).limit(1))
     if empty:
         return empty
     search = Search(user_id=user_id)
@@ -63,7 +71,9 @@ def new_search(db: Session, user_id: UUID) -> UUID:
 
 
 def list_searches(db: Session, user_id: UUID) -> Sequence[Row]:
-    columns = (Search.id, Search.criteria, Search.home_count, Search.expired, Search.updated_at)
+    asked = select(Run.criteria).where(Run.search_id == Search.id).order_by(Run.created_at.desc(), Run.id).limit(1)
+    criteria = func.coalesce(Search.criteria, asked.scalar_subquery(), type_=JSONB).label("criteria")
+    columns = (Search.id, criteria, Search.home_count, Search.expired, Search.updated_at)
     newest = Search.updated_at.desc(), Search.id
     return db.execute(select(*columns).where(Search.user_id == user_id).order_by(*newest).limit(LIST_LIMIT)).all()
 

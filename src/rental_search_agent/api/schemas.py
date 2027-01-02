@@ -159,6 +159,7 @@ class SearchView(BaseModel):
     id: UUID
     version: int
     criteria: Criteria = Field(description="What the homes were searched with.")
+    asked: Criteria | None = Field(description="What was asked for last, when the homes do not answer it yet.")
     fetch_fields: list[str] = Field(description="Criteria that need new listings when they change.")
     homes: list[Home] | None = Field(description="Null before the first search, empty when nothing matched.")
     warnings: list[str]

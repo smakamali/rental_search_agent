@@ -995,6 +995,17 @@
               }
             ]
           },
+          "asked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Criteria"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was asked for last, when the homes do not answer it yet."
+          },
           "can_rerank": {
             "description": "False when any change needs new listings.",
             "title": "Can Rerank",
@@ -1068,6 +1079,7 @@
           "id",
           "version",
           "criteria",
+          "asked",
           "fetch_fields",
           "homes",
           "warnings",
