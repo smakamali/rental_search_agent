@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from rental_search_agent.api.schemas import Home
 from rental_search_agent.models import Listing
 from scripts.build_web_samples import build
 
@@ -23,6 +24,7 @@ def test_samples_have_the_real_shape(name, kind, count):
     for i, home in enumerate(homes):
         assert set(home) == set(Listing.model_fields) | {"rank", "match_pct"}
         Listing.model_validate(home)
+        Home.model_validate(home)
         assert home["listing_type"] == kind and home["rank"] == i + 1
         assert home["brokerage_name"] == "Sample Brokerage" and home["agent_name"] is None
 

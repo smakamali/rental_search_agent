@@ -17,8 +17,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from rental_search_agent import match_scoring, search_regions  # noqa: E402
-from rental_search_agent.listing_display import listing_result_identity  # noqa: E402
+from rental_search_agent import match_scoring  # noqa: E402
+from rental_search_agent.api.views import home_from_listing, regions  # noqa: E402
 from rental_search_agent.models import Listing, ProximityRule  # noqa: E402
 from rental_search_agent.preference_apply import with_display_rank  # noqa: E402
 
@@ -131,15 +131,7 @@ def _scored(kind: str, homes: list[dict], budget: int) -> list[dict]:
             proximity_rules=[RULE.model_dump()],
         )
     ranked = with_display_rank(scored + plain)
-    return [{**h, "match_pct": listing_result_identity(h, i)["match_pct"]} for i, h in enumerate(ranked)]
-
-
-def _regions() -> list[dict]:
-    regions = [r for r in vars(search_regions).values() if isinstance(r, search_regions.SearchRegion)]
-    return [
-        {"name": r.name, "cities": [{"label": c.label, "search_location": c.search_location} for c in r.cities]}
-        for r in regions
-    ]
+    return [{**h, "match_pct": home_from_listing(h).match_pct} for h in ranked]
 
 
 def build(out: Path) -> None:
@@ -150,7 +142,7 @@ def build(out: Path) -> None:
         "criteria": {
             kind: {"listing_type": f"for_{kind}", "budget_max": budget, **CRITERIA} for kind, budget in budgets.items()
         },
-        "regions": _regions(),
+        "regions": [region.model_dump() for region in regions()],
     }
     out.mkdir(parents=True, exist_ok=True)
     for name, data in files.items():

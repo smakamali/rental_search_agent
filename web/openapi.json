@@ -1,0 +1,1222 @@
+{
+  "components": {
+    "schemas": {
+      "AccessAnswer": {
+        "properties": {
+          "access": {
+            "enum": [
+              "invited",
+              "requested",
+              "none",
+              "revoked"
+            ],
+            "title": "Access",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access"
+        ],
+        "title": "AccessAnswer",
+        "type": "object"
+      },
+      "ActiveRun": {
+        "properties": {
+          "action": {
+            "enum": [
+              "search",
+              "rerank"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "title": "ActiveRun",
+        "type": "object"
+      },
+      "ChecklistItem": {
+        "properties": {
+          "comparator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparator"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "group": {
+            "enum": [
+              "structural",
+              "proximity",
+              "amenity",
+              "direction"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          },
+          "status": {
+            "enum": [
+              "met",
+              "partial",
+              "unmet",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "group",
+          "observed",
+          "required",
+          "comparator",
+          "detail"
+        ],
+        "title": "ChecklistItem",
+        "type": "object"
+      },
+      "Criteria": {
+        "description": "What someone is looking for. Nothing is optional, so a forgotten field is an error.",
+        "properties": {
+          "budget_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Max"
+          },
+          "cities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cities",
+            "type": "array"
+          },
+          "listing_type": {
+            "enum": [
+              "for_rent",
+              "for_sale"
+            ],
+            "title": "Listing Type",
+            "type": "string"
+          },
+          "max_bedrooms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Bedrooms"
+          },
+          "min_bathrooms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bathrooms"
+          },
+          "min_bedrooms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bedrooms"
+          },
+          "min_sqft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Sqft"
+          },
+          "preferred_directions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferred Directions",
+            "type": "array"
+          },
+          "proximity_preferences": {
+            "title": "Proximity Preferences",
+            "type": "string"
+          },
+          "qualitative_preferences": {
+            "title": "Qualitative Preferences",
+            "type": "string"
+          },
+          "require_den": {
+            "title": "Require Den",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listing_type",
+          "cities",
+          "budget_max",
+          "min_bedrooms",
+          "max_bedrooms",
+          "min_bathrooms",
+          "min_sqft",
+          "require_den",
+          "proximity_preferences",
+          "preferred_directions",
+          "qualitative_preferences"
+        ],
+        "title": "Criteria",
+        "type": "object"
+      },
+      "DevSignIn": {
+        "properties": {
+          "email": {
+            "maxLength": 200,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "DevSignIn",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "dev_sign_in": {
+            "title": "Dev Sign In",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dev_sign_in"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "Home": {
+        "description": "One home. Only what the screens show: agent names and phone numbers stay here.",
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "bathrooms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bathrooms"
+          },
+          "bedrooms": {
+            "title": "Bedrooms",
+            "type": "integer"
+          },
+          "bedrooms_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bedrooms Display"
+          },
+          "brokerage_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brokerage Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "house_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "House Category"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "listing_age_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Age Hours"
+          },
+          "listing_type": {
+            "enum": [
+              "for_rent",
+              "for_sale"
+            ],
+            "title": "Listing Type",
+            "type": "string"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "lot_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Size"
+          },
+          "match_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The overall score as shown everywhere, rounded here and nowhere else.",
+            "title": "Match Pct"
+          },
+          "ownership_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership Category"
+          },
+          "parking_spaces": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parking Spaces"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postal Code"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "proximity": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Trip"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keyed by \"place|mode\".",
+            "title": "Proximity"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score_breakdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreBreakdown"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sqft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sqft"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rank",
+          "match_pct",
+          "listing_type",
+          "address",
+          "postal_code",
+          "price",
+          "url",
+          "photo_url",
+          "bedrooms",
+          "bedrooms_display",
+          "bathrooms",
+          "sqft",
+          "description",
+          "latitude",
+          "longitude",
+          "house_category",
+          "ownership_category",
+          "lot_size",
+          "parking_spaces",
+          "listing_age_hours",
+          "brokerage_name",
+          "proximity",
+          "score_breakdown"
+        ],
+        "title": "Home",
+        "type": "object"
+      },
+      "Me": {
+        "properties": {
+          "access": {
+            "enum": [
+              "invited",
+              "requested",
+              "none",
+              "revoked"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "picture_url": {
+            "title": "Picture Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access",
+          "email",
+          "name",
+          "picture_url"
+        ],
+        "title": "Me",
+        "type": "object"
+      },
+      "NewSearch": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "NewSearch",
+        "type": "object"
+      },
+      "Problem": {
+        "description": "The body of every answer that is not a success. The screens turn ``code`` into words.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left"
+          },
+          "needed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needed"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Problem",
+        "type": "object"
+      },
+      "Region": {
+        "properties": {
+          "cities": {
+            "items": {
+              "$ref": "#/components/schemas/RegionCity"
+            },
+            "title": "Cities",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "cities"
+        ],
+        "title": "Region",
+        "type": "object"
+      },
+      "RegionCity": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "search_location": {
+            "title": "Search Location",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "search_location"
+        ],
+        "title": "RegionCity",
+        "type": "object"
+      },
+      "ScoreBreakdown": {
+        "properties": {
+          "checklist": {
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            },
+            "title": "Checklist",
+            "type": "array"
+          },
+          "components": {
+            "$ref": "#/components/schemas/ScoreComponents"
+          }
+        },
+        "required": [
+          "components",
+          "checklist"
+        ],
+        "title": "ScoreBreakdown",
+        "type": "object"
+      },
+      "ScoreComponents": {
+        "properties": {
+          "amenity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amenity"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "proximity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proximity"
+          },
+          "semantic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic"
+          },
+          "structural": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structural"
+          }
+        },
+        "required": [
+          "structural",
+          "proximity",
+          "amenity",
+          "direction",
+          "semantic"
+        ],
+        "title": "ScoreComponents",
+        "type": "object"
+      },
+      "SearchSummary": {
+        "properties": {
+          "criteria": {
+            "$ref": "#/components/schemas/Criteria"
+          },
+          "expired": {
+            "title": "Expired",
+            "type": "boolean"
+          },
+          "home_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Count"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "criteria",
+          "home_count",
+          "expired",
+          "updated_at"
+        ],
+        "title": "SearchSummary",
+        "type": "object"
+      },
+      "SearchView": {
+        "properties": {
+          "active_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActiveRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_rerank": {
+            "description": "False when any change needs new listings.",
+            "title": "Can Rerank",
+            "type": "boolean"
+          },
+          "criteria": {
+            "$ref": "#/components/schemas/Criteria",
+            "description": "What the homes were searched with."
+          },
+          "expired": {
+            "title": "Expired",
+            "type": "boolean"
+          },
+          "fetch_fields": {
+            "description": "Criteria that need new listings when they change.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fetch Fields",
+            "type": "array"
+          },
+          "homes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Home"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null before the first search, empty when nothing matched.",
+            "title": "Homes"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "needs": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ranking",
+                  "trips"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the homes should be ranked again.",
+            "title": "Needs"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "criteria",
+          "fetch_fields",
+          "homes",
+          "warnings",
+          "needs",
+          "can_rerank",
+          "expired",
+          "active_run"
+        ],
+        "title": "SearchView",
+        "type": "object"
+      },
+      "Trip": {
+        "properties": {
+          "distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "duration_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Min"
+          }
+        },
+        "required": [
+          "distance_km",
+          "duration_min"
+        ],
+        "title": "Trip",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Home search",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/access-request": {
+      "post": {
+        "operationId": "ask_for_access_api_access_request_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Ask For Access"
+      }
+    },
+    "/api/auth/dev": {
+      "post": {
+        "description": "Sign in with any email. Exists only on a developer's own computer.",
+        "operationId": "local_sign_in_api_auth_dev_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Local Sign In"
+      }
+    },
+    "/api/auth/sign-out": {
+      "post": {
+        "operationId": "end_session_api_auth_sign_out_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "End Session"
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/api/me": {
+      "get": {
+        "operationId": "me_api_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Me"
+      }
+    },
+    "/api/regions": {
+      "get": {
+        "operationId": "get_regions_api_regions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Region"
+                  },
+                  "title": "Response Get Regions Api Regions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Regions"
+      }
+    },
+    "/api/searches": {
+      "get": {
+        "operationId": "list_searches_api_searches_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SearchSummary"
+                  },
+                  "title": "Response List Searches Api Searches Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "List Searches"
+      },
+      "post": {
+        "operationId": "create_search_api_searches_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSearch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Create Search"
+      }
+    },
+    "/api/searches/{search_id}": {
+      "get": {
+        "operationId": "get_search_api_searches__search_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Get Search"
+      }
+    }
+  }
+}

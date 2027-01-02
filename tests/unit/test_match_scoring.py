@@ -458,3 +458,16 @@ class TestDenNotDoubleCounted:
         assert "amenity" not in included
         den_rows = [c for c in scored[0]["score_breakdown"]["checklist"] if c["id"] == "den"]
         assert len(den_rows) == 1
+
+
+class TestUnknownPrice:
+    """The listing source gives 0 when it does not know the price."""
+
+    prefs = EffectiveSearchPreferences(budget_max=2900)
+
+    def test_is_not_within_budget(self):
+        (item,) = build_structural_checklist(self.prefs, _listing(price=0))
+        assert (item.id, item.status, item.score, item.observed) == ("budget", "unknown", None, None)
+
+    def test_does_not_count_towards_the_score(self):
+        assert score_structural(self.prefs, _listing(price=0)) is None

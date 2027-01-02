@@ -13,11 +13,12 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from rental_search_agent.api import auth
+from rental_search_agent.api import auth, searches
 from rental_search_agent.api.deps import Db, ProblemError, Settings
 from rental_search_agent.api.schemas import Health, Problem
 from rental_search_agent.backends import get_search_backend
 from rental_search_agent.db.engine import make_engine, make_sessions
+from rental_search_agent.db.searches import NotFound
 from rental_search_agent.service_settings import ServiceSettings, check_startup
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,13 @@ _READS = {"GET", "HEAD", "OPTIONS"}
 
 def create_app(settings: ServiceSettings, engine: Engine | None = None) -> FastAPI:
     check_startup(settings, get_search_backend().permissions)
-    app = FastAPI(title="Home search", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="Home search",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        responses={"default": {"model": Problem, "description": "A problem"}},
+    )
     app.state.settings = settings
     app.state.sessions = make_sessions(engine or make_engine(settings))
     app.state.google = auth.google_client(settings)
@@ -43,11 +50,13 @@ def create_app(settings: ServiceSettings, engine: Engine | None = None) -> FastA
     app.add_middleware(OnlyOurOrigin, origin=settings.public_origin)
 
     app.add_exception_handler(ProblemError, _problem)
+    app.add_exception_handler(NotFound, lambda _r, _e: _answer(404, "not_found"))
     app.add_exception_handler(RequestValidationError, lambda _r, _e: _answer(422, "invalid"))
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(Exception, _unexpected)
 
     app.include_router(auth.router)
+    app.include_router(searches.router)
     if settings.dev_sign_in:
         app.include_router(auth.dev_router)
     app.add_api_route("/api/health", health, methods=["GET"])
