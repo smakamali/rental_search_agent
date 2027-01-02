@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "streamlit-ui",
+      "runtimeExecutable": "C:/Users/smaka/anaconda3/envs/realtor_agent/Scripts/streamlit.exe",
+      "runtimeArgs": ["run", "src/rental_search_agent/streamlit_app.py", "--server.port", "8501", "--server.headless", "true"],
+      "port": 8501
+    }
+  ]
+}

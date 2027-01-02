@@ -80,9 +80,9 @@ VIEWING AND CALENDAR
 [Deprecated] Let the user adjust a draft viewing schedule (add/remove listings, change viewing time).
     modify_viewing_plan still exists but is chat-disabled (same as calendar tools).
 
-[] Implement a true viewing_request tool. Today booking uses simulate_viewing_request (simulated; also chat-disabled). Real flow: listing URL → "Request a showing" → fill personal details and time → check "I'm not a robot" → submit.
+[Deprecated] Implement a true viewing_request tool. Today booking uses simulate_viewing_request (simulated; also chat-disabled). Real flow: listing URL → "Request a showing" → fill personal details and time → check "I'm not a robot" → submit.
 
-[] Each result card should have a "Request a viewing" button, disabled if the listing is already on the viewing schedule. Clicking it should: check calendar for slots in preferred viewing times, present slots for approval, book the selected slot, then submit a viewing request.
+[Deprecated] Each result card should have a "Request a viewing" button, disabled if the listing is already on the viewing schedule. Clicking it should: check calendar for slots in preferred viewing times, present slots for approval, book the selected slot, then submit a viewing request.
 
 ================================================================================
 UX
@@ -156,7 +156,8 @@ BUGS (PROXIMITY / RANKING)
         - Patio
         - Deck
         - Porch
-    [] Add support for directional preferences (e.g. "west-facing", "north-facing", "south-facing", "east-facing").
+
+[x] Add support for directional preferences (e.g. "west-facing", "north-facing", "south-facing", "east-facing").
 ================================================================================
 SESSION AND AUTH
 ================================================================================
