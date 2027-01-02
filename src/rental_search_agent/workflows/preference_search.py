@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from rental_search_agent.adapter import SearchBackendError, search
 from rental_search_agent.capability_policy import CapabilityPolicy
 from rental_search_agent.client import _get_active_search_criteria_from_messages
-from rental_search_agent.logging_config import clear_run_id, log_stage, new_run_id, set_run_id
+from rental_search_agent.logging_config import clear_run_id, get_run_id, log_stage, new_run_id, set_run_id
 from rental_search_agent.models import RentalSearchFilters
 from rental_search_agent.preference_apply import (
     SidebarSearchRequest,
@@ -94,20 +94,27 @@ def run_preference_search(
         logger.warning("Sidebar search rejected: %s", request.warnings)
         return _rejected(state, None, request.warnings, progress)
     if request.kind == "rerank":
-        set_run_id(new_run_id())
-        try:
+        with _named_run():
             return _rerank(state, new_prefs, progress)
-        finally:
-            clear_run_id()
     if not policy.can_scrape():
         return _rejected(state, "scrape", [policy.scrape_denied_message()], progress)
-    set_run_id(new_run_id())
-    try:
+    with _named_run():
         with fetching():
             fetched = _fetch(state, new_prefs, request.filters or {}, policy, progress, save)
         if isinstance(fetched, PreferenceSearchOutcome):
             return fetched
         return _rank(fetched, new_prefs, progress)
+
+
+@contextmanager
+def _named_run() -> Iterator[None]:
+    """Name the run in the logs, unless the caller already has."""
+    if get_run_id():
+        yield
+        return
+    set_run_id(new_run_id())
+    try:
+        yield
     finally:
         clear_run_id()
 
@@ -190,8 +197,8 @@ def _rank(
     )
     if result.warnings or result.skipped:
         logger.warning(
-            "Sidebar scrape apply soft failures warnings=%s skipped=%s",
-            result.warnings,
+            "Sidebar scrape apply soft failures warnings=%d skipped=%s",
+            len(result.warnings),
             result.skipped,
         )
     logger.info("Sidebar search end kind=scrape display=%s", len(result.listings or []))
@@ -225,8 +232,8 @@ def _rerank(
         )
     if result.warnings or result.skipped:
         logger.warning(
-            "Sidebar rerank soft failures warnings=%s skipped=%s",
-            result.warnings,
+            "Sidebar rerank soft failures warnings=%d skipped=%s",
+            len(result.warnings),
             result.skipped,
         )
     logger.info(

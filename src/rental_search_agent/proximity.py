@@ -25,6 +25,12 @@ _ROUND = 4  # round coords to 4 decimals for cache key (~11m precision)
 _MATRIX_BATCH_SIZE = 25  # Distance Matrix API limit per request
 
 
+def clear_travel_cache() -> None:
+    """Forget travel times and stations. They are not ours to keep for long."""
+    _DIRECTIONS_CACHE.clear()
+    _PLACES_CACHE.clear()
+
+
 def _get_api_key() -> str:
     key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
     if not key:
@@ -338,11 +344,6 @@ def enrich_listings_with_proximity(
                     rule_to_dest[rk] = (ref.lat, ref.lon)
                 else:
                     unresolved_refs += 1
-                    logger.debug(
-                        "enrich proximity: unresolved ref location=%r%s",
-                        (rule.location or "").strip(),
-                        rid_suffix,
-                    )
                     for i in range(n):
                         prox_data[i][rk] = None
             if unresolved_refs:

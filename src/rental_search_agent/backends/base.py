@@ -3,13 +3,27 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from typing import Protocol
 
 from rental_search_agent.models import RentalSearchFilters, RentalSearchResponse
 
 
+@dataclass(frozen=True)
+class SourcePermissions:
+    """What a listing source lets the app do."""
+
+    licensed_for_public: bool
+    listing_types: tuple[str, ...]
+    max_content_age_days: int
+    ai_text_allowed: bool  # may listing text go into AI prompts
+    attribution: str
+
+
 class SearchBackend(Protocol):
     """Pluggable listing search backend (Canada now; US later)."""
+
+    permissions: SourcePermissions
 
     def search(self, filters: RentalSearchFilters) -> RentalSearchResponse:
         """Run a search and return mapped listings. Raises SearchBackendError on failure."""

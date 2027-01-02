@@ -77,8 +77,9 @@ class TestGeocodeLocation:
                     with pytest.raises(ValueError, match="REQUEST_DENIED"):
                         geocode_location("Vancouver, BC")
         warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-        assert any("status=REQUEST_DENIED" in m and "Vancouver, BC" in m for m in warnings)
+        assert any("status=REQUEST_DENIED" in m for m in warnings)
         joined = " ".join(warnings)
+        assert "Vancouver, BC" not in joined  # it can be where someone lives or works
         assert "secret-key-value" not in joined
         assert "maps.googleapis.com" not in joined
 
@@ -94,10 +95,8 @@ class TestGeocodeLocation:
                 with caplog.at_level("WARNING", logger="rental_search_agent.geocoding"):
                     with pytest.raises(ValueError, match="Missing lat/lng"):
                         geocode_location("Some Place")
-        assert any(
-            "missing geometry" in r.getMessage() and "Some Place" in r.getMessage()
-            for r in caplog.records
-        )
+        assert any("missing geometry" in r.getMessage() for r in caplog.records)
+        assert "Some Place" not in caplog.text
     def test_raises_for_missing_api_key(self):
         with patch.dict("os.environ", {}, clear=True):
             with pytest.raises(ValueError, match="GOOGLE_MAPS_API_KEY"):

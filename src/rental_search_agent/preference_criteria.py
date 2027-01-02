@@ -678,7 +678,7 @@ def build_structural_checklist(
     if prefs.budget_max is not None:
         required = format_currency(prefs.budget_max)
         price = _listing_attr(listing, "price")
-        if price is None:
+        if not price:  # the source gives 0 when it does not know
             results.append(_crit(
                 "budget", "Price", "unknown", None,
                 required=required, comparator="≤", detail="Not available",
@@ -876,7 +876,7 @@ def score_structural(
 
     if prefs.budget_max is not None and prefs.budget_max > 0:
         price = _listing_attr(listing, "price")
-        if price is not None:
+        if price:
             try:
                 p = float(price)
                 if p <= prefs.budget_max:

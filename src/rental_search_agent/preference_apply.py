@@ -14,7 +14,7 @@ from typing import Any, Literal, Mapping, Optional, Sequence
 
 from rental_search_agent.filtering import filter_listings
 from rental_search_agent.geocoding import geocode_proximity_references
-from rental_search_agent.logging_config import format_run_id_suffix, log_stage
+from rental_search_agent.logging_config import describe_error, format_run_id_suffix, log_stage
 from rental_search_agent.match_scoring import score_listings_by_preferences
 from rental_search_agent.models import ListingFilterCriteria, ProximityRule
 from rental_search_agent.preference_resolution import (
@@ -504,7 +504,7 @@ def apply_search_preferences(
                             listing_count=len(current),
                         )
             except ValueError as e:
-                logger.warning("Proximity step skipped: %s", e, exc_info=True)
+                logger.warning("Proximity step skipped: %s", describe_error(e))
                 warnings.append(str(e))
                 skipped.append("proximity")
                 if apply_prox:
@@ -513,7 +513,7 @@ def apply_search_preferences(
                     _emit(progress, STAGE_CALC_PROX, PHASE_END, False)
                     _emit(progress, STAGE_APPLY_PROX, PHASE_SKIP)
             except Exception as e:
-                logger.warning("Proximity step failed: %s", e, exc_info=True)
+                logger.warning("Proximity step failed: %s", describe_error(e))
                 warnings.append(f"Could not compute proximity: {e}")
                 skipped.append("proximity")
                 if apply_prox:
@@ -557,7 +557,7 @@ def apply_search_preferences(
                     applied = True
                     score_ok = True
                 except Exception as e:
-                    logger.warning("Scoring step failed: %s", e, exc_info=True)
+                    logger.warning("Scoring step failed: %s", describe_error(e))
                     warnings.append(f"Could not score listings: {e}")
                     skipped.append("score")
                 _emit(progress, STAGE_SCORE, PHASE_END, score_ok, listing_count=len(current))

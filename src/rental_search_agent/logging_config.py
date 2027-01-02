@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+import traceback
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -231,3 +232,18 @@ def log_stage(
             elapsed_ms,
             ctx_suffix,
         )
+
+
+def describe_error(error: BaseException) -> str:
+    """What kind of error and where, without its message.
+
+    Messages can repeat what someone typed, such as the address they travel to.
+    """
+    parts = []
+    current: BaseException | None = error
+    while current is not None and len(parts) < 5:
+        frames = traceback.extract_tb(current.__traceback__)[-4:]
+        where = " > ".join(f"{Path(f.filename).name}:{f.lineno}" for f in frames)
+        parts.append(f"{type(current).__name__} ({where})" if where else type(current).__name__)
+        current = current.__cause__ or current.__context__
+    return " from ".join(parts)

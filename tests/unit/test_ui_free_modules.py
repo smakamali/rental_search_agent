@@ -7,10 +7,13 @@ import sys
 import rental_search_agent
 
 
+SHARED = tuple(f"rental_search_agent.{name}" for name in ("workflows", "db", "api.", "worker"))
+
+
 def _shared_modules():
     names = ["rental_search_agent.listing_display"]
     for m in pkgutil.walk_packages(rental_search_agent.__path__, "rental_search_agent."):
-        if m.name.startswith("rental_search_agent.workflows"):
+        if m.name.startswith(SHARED) and ".migrations" not in m.name:
             names.append(m.name)
     return names
 

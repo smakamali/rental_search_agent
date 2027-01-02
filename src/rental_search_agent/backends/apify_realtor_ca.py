@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Any, Optional
 from urllib.parse import urlparse
 
+from rental_search_agent.backends.base import SourcePermissions
 from rental_search_agent.backends.common import (
     _coerce_float,
     _coerce_int,
@@ -542,6 +543,14 @@ def item_to_listing(item: dict[str, Any], listing_type: str) -> Listing:
 
 class ApifyRealtorCaBackend:
     """Canada Realtor.ca search via Apify actor igolaizola/realtor-canada-scraper-ppe."""
+
+    permissions = SourcePermissions(
+        licensed_for_public=False,
+        listing_types=("for_rent", "for_sale"),
+        max_content_age_days=30,
+        ai_text_allowed=True,
+        attribution="REALTOR.CA",
+    )
 
     def __init__(
         self,

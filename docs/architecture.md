@@ -103,6 +103,49 @@ Conversation tool-result messages are the durable source for reconstructing list
 | `calendar_service.py` / `viewing_plan.py` | Google Calendar + geo-clustered viewing plans (MCP / disabled in chat) |
 | `logging_config.py` | Levels, optional file log, run ids, `log_stage` |
 
+### Web app (`web/`)
+
+The Next.js app that will replace Streamlit. Its screens ask only the client in `src/api/client.ts` for homes. That client is either the service below, or made-up samples in `src/sample/` when the app is built with `NEXT_PUBLIC_DATA=sample`. `scripts/build_web_samples.py` writes the samples with the real scoring code. Next.js passes `/api` on to the service and holds no secrets or business rules.
+
+### Web service
+
+| Part | Responsibility |
+|------|----------------|
+| `api/` | FastAPI: sign-in, access, reading searches, queueing runs, live progress. Never runs a search itself |
+| `worker/` | Takes queued runs from Postgres and does them with the same `workflows/` Streamlit uses. Also deletes what has expired |
+| `db/` | Tables, migrations, access, daily limits, and how a search is stored |
+| `service_settings.py` | Settings, and the checks that stop an unsafe start |
+| `admin.py` | `rental-search-admin`: invites, the pause switch, today's use |
+
+The browser's types come from the service: `python scripts/export_openapi.py` writes `web/openapi.json`, and `npm run types` turns it into `web/src/api/schema.d.ts`. Run both after changing `api/schemas.py`.
+
+**A search, from button to result**
+
+1. The browser posts the criteria with a key, so a repeated request starts nothing new, and with the version of the search it was looking at. An older version is refused, so one tab cannot overwrite another.
+2. In one transaction the API checks that nothing else runs for this search, reserves today's units and queues the run.
+3. A worker thread claims the run (`FOR UPDATE SKIP LOCKED`) and does all of it. It renews its hold on the run every 15 seconds.
+4. Progress is written as numbered events. The browser follows them over server-sent events, and after a dropped connection asks for those after the last one it saw.
+5. The results and the last event are saved in one transaction.
+
+**When it does not go to plan**
+
+- Homes that were paid for are kept, unranked, if a run is stopped or fails after fetching them.
+- A run whose worker died is marked failed after about a minute. It is never repeated automatically, because that could pay twice.
+- A run nobody starts within 2 minutes fails and gives its units back.
+- Code that changes both locks the search row first, then the run row.
+
+**What is kept, and for how long**
+
+| What | Until |
+|------|-------|
+| Listings, photo links and scores | 30 days after they were fetched, or sooner if the source says so. Ranking again does not extend it |
+| Trip times | 24 hours after the search was last used. They are worked out again when it is opened |
+| Criteria, including trip addresses | Kept with the search. There is no delete button until milestone 5 |
+| Progress events | 24 hours after the run |
+| Sign-ins | 30 days |
+
+Logs leave out addresses, emails, tokens and listing text. Unexpected errors are logged by type and place, without their message.
+
 ## Design choices
 
 1. **LLM orchestrates; code owns cost** — After `rental_search`, preference apply runs filter → proximity → score in-process so Maps and ranking are not left to fragile multi-step tool guessing.
@@ -123,9 +166,10 @@ Conversation tool-result messages are the durable source for reconstructing list
 | **OpenRouter or OpenAI** | Chat agent + embeddings for semantic score |
 | **Google Maps** | Geocoding, Distance Matrix / Directions, Places (transit) |
 | **Google Calendar** | Optional slot discovery + events (MCP tools; not in chat agent) |
+| **Postgres** | Web service: people, invites, searches, runs and daily use |
 | **SQLite / JSON** | Signed-in prefs DB vs local/dev JSON prefs |
 
-There is no primary SQL listing database — results live in session memory and conversation tool history.
+For Streamlit and the CLI there is no SQL listing database: results live in session memory and conversation tool history. The web service keeps each search in Postgres as one JSON document.
 
 ## Related
 
