@@ -190,3 +190,15 @@ class TestParseProximityPreferencesErrors:
             result = parse_proximity_preferences("some text")
 
         assert result == []
+
+
+class TestInstructions:
+    def test_a_station_named_by_the_person_is_kept(self):
+        """Read as "nearest transit station", a 40 minute trip to Waterfront Station became 2 minutes to any stop."""
+        client = MagicMock()
+        client.chat.completions.create.return_value.choices[0].message.content = '{"rules": []}'
+        with patch("rental_search_agent.proximity_parser.get_llm_client_and_model", return_value=(client, "m")):
+            parse_proximity_preferences("40 min by transit to Waterfront Station")
+        told = client.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+        assert "for any transit stop" not in told
+        assert "'Waterfront Station'" in told and "only when no particular one is named" in told
