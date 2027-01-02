@@ -427,13 +427,20 @@ Each ends in something that works. Each gets its own implementation plan.
 
 1. **Foundation.** Done. Extract workflows; Streamlit runs on them unchanged.
 2. **Look.** Done: Map and Scorecard.
-3. **Screens.** Both views, listing details, the search form and the phone layout, for rent and purchase, on sample homes. Plan: `docs/superpowers/plans/2027-01-01-web-screens.md`.
-4. **Service.** Database, sign-in, invites, runs, limits, launch gate, and the screens connected to real searches.
+3. **Screens.** Done. Both views, listing details, the search form and the phone layout, for rent and purchase, on sample homes. Plan: `docs/superpowers/plans/2027-01-01-web-screens.md`.
+4. **Service.** Database, sign-in, invites, runs, limits, launch gate, and the screens connected to real searches. Plan: `docs/superpowers/plans/2027-01-01-service.md`.
 5. **Full parity.** Chat, analysis, saved searches, export, account.
 6. **Beta.** Hosting, monitoring, security review, first invites.
 7. **Cleanup.** Remove Streamlit.
 
-Milestone 3 is next. On 2027-01-01 you chose to build the screens before the service.
+On 2027-01-01 you chose to build the screens before the service, and to merge nothing into `main` until the service is built with the new UI.
+
+### Changes made while building milestone 4
+
+- **Ranking updates have a limit too:** 100 per person and 1,000 for the whole app per day, because each can call the language model and Google Maps. Section 10 leaves them uncounted.
+- **Homes that were paid for are kept** when a run is cut short after fetching them. They show unranked. "Failure keeps the previous results" still holds when the fetch itself fails.
+- **A run nobody starts within 2 minutes fails** and gives its units back.
+- **A new table, `app_settings`,** holds the pause switch. `users.role`, `searches.title` and the saved flag wait until something uses them.
 
 ## 15. Left to the builder
 

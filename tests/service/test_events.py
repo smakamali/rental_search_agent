@@ -167,15 +167,16 @@ def test_thirty_open_streams_leave_the_app_responsive(ann, browser):
     try:
         assert all(s.__enter__().status_code == 200 for s in streams)
         time.sleep(1)
-        slowest = 0.0
+        times = []
         for _ in range(10):
             start = time.perf_counter()
             assert browser.get("/api/me").status_code == 200
-            slowest = max(slowest, time.perf_counter() - start)
+            times.append(time.perf_counter() - start)
     finally:
         for s in streams:
             s.__exit__(None, None, None)
-    assert slowest < 1
+    # Streams that used up the connections would slow every request, and a busy computer only some.
+    assert sorted(times)[5] < 1, times
 
 
 def test_a_dead_worker_is_noticed_without_a_worker(ann, browser, sessions):

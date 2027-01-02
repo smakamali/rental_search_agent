@@ -10,6 +10,7 @@
     "check": "next typegen && tsc --noEmit && eslint .",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:service": "playwright test --config playwright.service.config.ts",
     "types": "openapi-typescript openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {

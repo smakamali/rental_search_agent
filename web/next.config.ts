@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const SAMPLES = process.env.NEXT_PUBLIC_DATA === "sample";
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || ".next", // another one lets two builds stand side by side
   cacheComponents: true,
   partialPrefetching: true,
   devIndicators: false,

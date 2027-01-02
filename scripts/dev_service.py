@@ -45,6 +45,7 @@ def main() -> int:
     homes.add_argument("--real", action="store_true", help="real homes; searches cost money")
     parser.add_argument("--port", type=int, default=8100)
     parser.add_argument("--fresh", action="store_true", help="start the database over; only one whose name ends in _test")
+    parser.add_argument("--delay", type=float, default=0.5, help="seconds a made-up city search takes")
     args = parser.parse_args()
 
     if args.samples:
@@ -53,7 +54,7 @@ def main() -> int:
         configure_logging(project_root=ROOT)
         from tests.fixtures.sample_providers import sample_providers
 
-        providers = sample_providers(delay=0.5)
+        providers = sample_providers(delay=args.delay)
     else:
         _load_env_file(ROOT / ".env")
         providers = nullcontext()

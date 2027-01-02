@@ -89,6 +89,27 @@ export function useRun(view: SearchView, current: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a run or a need that is new
   }, [current, activeId, view.needs]);
 
+  // The run went on without us, so its homes may be there once the connection is back.
+  const lost = run.failure?.code === "connection_lost";
+  useEffect(() => {
+    if (!lost) return;
+    const look = async () => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        await queries.refetchQueries({ queryKey: ["search", view.id] }, { throwOnError: true });
+      } catch {
+        return; // still no connection
+      }
+      setRun((now) => (now.failure?.code === "connection_lost" ? { ...now, failure: null } : now));
+    };
+    window.addEventListener("online", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.removeEventListener("online", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [lost, queries, view.id]);
+
   const { runId, stopping } = run;
   const stop = async () => {
     setRun((now) => ({ ...now, stopping: true }));

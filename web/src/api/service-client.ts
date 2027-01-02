@@ -81,6 +81,22 @@ async function* connection(url: string, signal?: AbortSignal): AsyncGenerator<Me
   }
 }
 
+/** The search once its run is over. The connection may drop just then, so this asks until there is an answer. */
+async function* afterRun(searchId: string, signal?: AbortSignal): AsyncGenerator<RunEvent, { view: SearchView | null; lost?: Failure }> {
+  const since = Date.now();
+  for (let tries = 0; ; tries++) {
+    try {
+      return { view: await get(searchId) };
+    } catch (error) {
+      const noAccess = error instanceof ServiceError && error.noAccess;
+      if (noAccess) return { view: null, lost: toFailure(error) };
+      if (signal?.aborted || Date.now() - since >= GIVE_UP_AFTER) return { view: null, lost: { code: "connection_lost", runId: null } };
+    }
+    if (tries === 0) yield { type: "reconnecting" };
+    await wait(WAITS[Math.min(tries, WAITS.length - 1)] * 1000, signal);
+  }
+}
+
 /** The browser would reconnect by itself after some failures and not after others, so this does it for all. */
 async function* follow(searchId: string, runId: string, signal?: AbortSignal): AsyncGenerator<RunEvent> {
   let latest: RunEvent = { type: "started", runId };
@@ -97,10 +113,12 @@ async function* follow(searchId: string, runId: string, signal?: AbortSignal): A
       if (message.type !== "event") continue;
       after = Math.max(after, message.seq);
       if (message.name === "stage") yield (latest = { type: "stage", stage: message.data.stage! });
-      if (message.name === "run_failed") return yield failed(searchId, { code: toCode(message.data.code ?? ""), runId });
-      if (message.name === "run_finished") {
-        const view = await get(searchId).catch(() => null);
-        return yield view ? { type: "finished", view } : { type: "failed", failure: { code: "connection_lost", runId }, view };
+      if (message.name === "run_failed" || message.name === "run_finished") {
+        const { view, lost } = yield* afterRun(searchId, signal);
+        if (signal?.aborted) return;
+        if (message.name === "run_finished" && view) return yield { type: "finished", view };
+        const code = message.name === "run_failed" ? toCode(message.data.code ?? "") : (lost?.code ?? "connection_lost");
+        return yield { type: "failed", failure: { code, runId }, view };
       }
     }
     if (lostAt === null) {

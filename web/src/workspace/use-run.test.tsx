@@ -1,6 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { type RunEvent, type SearchClient, SearchClientContext } from "@/api/client";
 import type { SearchView } from "@/api/types";
 import { aView, rentHomes } from "@/testing/view";
@@ -136,4 +136,30 @@ test("leaving the page stops following", async () => {
   const signal = client.follow.mock.calls[0][1]!;
   unmount();
   await waitFor(() => expect(signal.aborted).toBe(true));
+});
+
+test.each(["online", "visibilitychange"])("after a lost connection, %s looks for the homes again", async (event) => {
+  const view = aView({ active_run: { id: "r1", action: "search" } });
+  const { queries, run, result, shown } = setUp(view);
+  const latest = aView({ version: 9, homes: rentHomes });
+  const look = vi.fn(async () => latest);
+  onTestFinished(new QueryObserver(queries, { queryKey: ["search", view.id], queryFn: look, staleTime: Infinity }).subscribe(() => {}));
+  await act(async () => void (event === "online" ? window : document).dispatchEvent(new Event(event)));
+  expect(look).not.toHaveBeenCalled(); // nothing was lost yet
+  await act(async () => run.say({ type: "failed", failure: { code: "connection_lost", runId: "r1" }, view: null }));
+  expect(result.current.failure?.code).toBe("connection_lost");
+  await act(async () => void (event === "online" ? window : document).dispatchEvent(new Event(event)));
+  await waitFor(() => expect(result.current.failure).toBeNull());
+  expect(shown()).toEqual(latest);
+});
+
+test("looking again without an answer keeps the message", async () => {
+  const view = aView({ active_run: { id: "r1", action: "search" } });
+  const { queries, run, result } = setUp(view);
+  const look = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
+  onTestFinished(new QueryObserver(queries, { queryKey: ["search", view.id], queryFn: look, staleTime: Infinity, retry: false }).subscribe(() => {}));
+  await act(async () => run.say({ type: "failed", failure: { code: "connection_lost", runId: "r1" }, view: null }));
+  await act(async () => void window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(look).toHaveBeenCalled());
+  expect(result.current.failure?.code).toBe("connection_lost");
 });

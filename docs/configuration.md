@@ -52,6 +52,35 @@ Copy [`.env.example`](../.env.example) to `.env` and fill in keys. Do not commit
 - **Signed in (Google OIDC)** — unlimited search, multi-city, durable prefs in SQLite.
 - **Dev** — when secrets are missing and `ALLOW_DEV_PRINCIPAL=true`, local full access using `~/.rental_search_agent/preferences.json` (shared with CLI).
 
+## Web service
+
+For `rental_search_agent.api`, `rental-search-worker` and `rental-search-admin`. `scripts/dev_service.py` fills these in for local use. The service does not start when a value is missing, unreadable or unsafe, and says which.
+
+| Variable | Description |
+|----------|-------------|
+| `APP_ENV` | `hosted` (default) or `local`. Hosted needs `https` and Google sign-in |
+| `DATABASE_URL` | **Required.** `postgresql+psycopg://user:password@host:port/name` |
+| `PUBLIC_ORIGIN` | **Required.** The address people open, without a path |
+| `SESSION_SECRET` | **Required.** 32 characters or more |
+| `GOOGLE_SIGN_IN_CLIENT_ID`, `GOOGLE_SIGN_IN_CLIENT_SECRET` | OAuth client of type "Web application". Its redirect address is `PUBLIC_ORIGIN` + `/api/auth/google/callback` |
+| `DEV_SIGN_IN` | `true` lets anyone in with any email. Works only with `APP_ENV=local` and `PUBLIC_ORIGIN` on localhost |
+| `SIGNUP_MODE` | `invite` (default). `public` is refused until the listing source is licensed for public display |
+| `LIMIT_CITY_SEARCHES_USER`, `LIMIT_CITY_SEARCHES_APP` | City searches a day for one person (`30`) and for everyone (`300`). A 5-city search uses 5 |
+| `LIMIT_RANKINGS_USER`, `LIMIT_RANKINGS_APP` | Ranking updates a day (`100` and `1000`) |
+| `WORKER_THREADS` | Searches at once (default `2`). Each can use `APIFY_MAX_CONCURRENT` runs, so keep the product within your Apify plan |
+
+**Set spending limits at Apify, your language model provider and Google too.** The limits here count uses, not dollars, and one use can cost more than another. A day starts at midnight in Vancouver.
+
+The worker needs the keys above for Apify, the language model and Google Maps. When you host the API yourself, run it without an access log, because the address Google sends people back to holds a sign-in code.
+
+The screens have their own settings in [`web/.env.example`](../web/.env.example):
+
+| Variable | Description |
+|----------|-------------|
+| `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | A browser key for the Maps JavaScript API. Anyone can read it, so never use the server key. Without it a simplified map is shown. Set it for real use: Google does not allow its travel times beside another map |
+| `API_ORIGIN` | Where the service is (default `http://localhost:8100`). Fixed when the app is built |
+| `NEXT_PUBLIC_DATA` | `service` (default), or `sample` for made-up homes without the service. Fixed when the app is built |
+
 ## Match scoring
 
 Weights are non-negative and renormalized over present components. Coverage is checklist-only (not part of overall `match_score`).

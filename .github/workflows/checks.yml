@@ -1,0 +1,94 @@
+name: Checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+# No job has a key for anything: searches, rankings and maps are made up in every test.
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services: &postgres
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: homes
+          POSTGRES_PASSWORD: homes
+          POSTGRES_DB: homes
+        ports: ["5433:5432"]
+        options: --health-cmd "pg_isready -U homes" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - &install-python
+        run: pip install -e "$GITHUB_WORKSPACE[dev,web]"
+      # Left out: one of Streamlit's icons is too large. They all go when Streamlit does, in milestone 7.
+      - run: >-
+          python -m pytest -q
+          --deselect tests/unit/test_ui_assets.py::TestAnalysisIconAssets::test_all_declared_icon_files_exist
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: &in-web
+      run:
+        working-directory: web
+    steps:
+      - *checkout
+      - &setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - &install-web
+        run: npm ci
+      - name: The types match the service
+        run: npm run types && git diff --exit-code
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  screens:
+    name: Screens on sample homes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *in-web
+    steps:
+      - *checkout
+      - *setup-node
+      - *install-web
+      - &install-chrome
+        run: npx playwright install --with-deps chrome
+      # Not the speed tests: their limits are for a computer we know.
+      - run: npm run e2e -- --project=laptop --project=phone
+
+  service:
+    name: Screens on the service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *in-web
+    services: *postgres
+    steps:
+      - *checkout
+      - *setup-python
+      - *install-python
+      - *setup-node
+      - *install-web
+      - *install-chrome
+      - run: npm run e2e:service

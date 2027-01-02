@@ -180,6 +180,29 @@ test("after two minutes without a connection it stops and says so", async () => 
   expect(seen.at(-1)).toEqual({ type: "failed", failure: { code: "connection_lost", runId: "r1" }, view: null });
 });
 
+test.each(["run_finished", "run_failed"])("when the connection drops at %s, the homes are asked for until they come", async (name) => {
+  const { seen, types, done } = following();
+  await settle();
+  routes["GET /api/searches/s1"] = () => new TypeError("Failed to fetch");
+  FakeSource.last.send(4, name, name === "run_failed" ? { code: "cancelled" } : {});
+  await settle(5000);
+  expect(types()).toEqual(["started", "reconnecting"]);
+  routes["GET /api/searches/s1"] = () => json(aView({ version: 5 }));
+  await settle(4000);
+  await done;
+  expect(seen.at(-1)).toMatchObject({ type: name.slice(4), view: { version: 5 } });
+});
+
+test("homes that never come after a finished run end in a lost connection", async () => {
+  const { seen, types } = following();
+  await settle();
+  routes["GET /api/searches/s1"] = () => json({ code: "internal" }, 500);
+  FakeSource.last.send(4, "run_finished");
+  await settle(140_000);
+  expect(types()).toEqual(["started", "reconnecting", "failed"]);
+  expect(seen.at(-1)).toMatchObject({ failure: { code: "connection_lost", runId: "r1" }, view: null });
+});
+
 test("someone signed out while the connection is down is told so", async () => {
   const { seen, done } = following();
   await settle();
