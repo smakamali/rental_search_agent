@@ -338,11 +338,6 @@ def enrich_listings_with_proximity(
                     rule_to_dest[rk] = (ref.lat, ref.lon)
                 else:
                     unresolved_refs += 1
-                    logger.debug(
-                        "enrich proximity: unresolved ref location=%r%s",
-                        (rule.location or "").strip(),
-                        rid_suffix,
-                    )
                     for i in range(n):
                         prox_data[i][rk] = None
             if unresolved_refs:

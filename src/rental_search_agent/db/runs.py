@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import TYPE_CHECKING
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from rental_search_agent.api.views import criteria_to_prefs
-from rental_search_agent.db.limits import is_paused, reserve
-from rental_search_agent.db.models import Run, Search
-from rental_search_agent.db.searches import active_run, open_search
+from rental_search_agent.db.limits import is_paused, refund, reserve
+from rental_search_agent.db.models import ACTIVE, Run, RunEvent, Search
+from rental_search_agent.db.searches import NotFound, active_run, open_search
 from rental_search_agent.db.state_codec import state_from_json
 from rental_search_agent.models import RentalSearchFilters
 from rental_search_agent.search_regions import canonicalize_search_locations
@@ -22,6 +22,10 @@ from rental_search_agent.workflows.preference_search import plan_preference_sear
 
 if TYPE_CHECKING:
     from rental_search_agent.api.schemas import Criteria
+
+LEASE = timedelta(seconds=60)
+START_WITHIN = timedelta(minutes=2)
+ENDINGS = ("run_finished", "run_failed")
 
 
 class Paused(Exception):
@@ -94,3 +98,113 @@ def _plan(search: Search, criteria: Criteria) -> tuple[str, int]:
     except ValidationError:
         raise NotReady from None
     return "search", len(canonicalize_search_locations(filters.location_list()))
+
+
+# --- The worker's side ----------------------------------------------------
+
+
+def claim(db: Session, worker: str, now: datetime) -> Run | None:
+    """Give the oldest queued run to this worker. Runs another worker is taking are skipped."""
+    run = db.scalar(
+        select(Run)
+        .where(Run.status == "queued")
+        .order_by(Run.created_at, Run.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if run:
+        run.status, run.worker, run.lease_until = "running", worker, now + LEASE
+        add_event(db, run.id, "run_started", {})
+    return run
+
+
+def renew(db: Session, worker: str, now: datetime) -> None:
+    db.execute(update(Run).where(Run.status == "running", Run.worker == worker).values(lease_until=now + LEASE))
+
+
+def recover(db: Session, now: datetime) -> int:
+    """Fail runs whose worker is gone, and runs that no worker started. Nothing is done twice."""
+    lost = (Run.status == "running") & (Run.lease_until < now)
+    never_started = (Run.status == "queued") & (Run.created_at < now - START_WITHIN)
+    runs = db.scalars(select(Run).where(lost | never_started).with_for_update(skip_locked=True)).all()
+    for run in runs:
+        _end(db, run, "failed", "worker_lost" if run.status == "running" else "not_started", now)
+    return len(runs)
+
+
+def held_run(db: Session, run_id: UUID, worker: str) -> Run | None:
+    """The run, held, if it is still this worker's to change."""
+    return db.scalar(
+        select(Run)
+        .where(Run.id == run_id, Run.worker == worker, Run.status == "running")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+def finish(db: Session, run_id: UUID, worker: str, status: str, code: str | None, now: datetime) -> bool:
+    """End a run. False, and nothing changes, when it is no longer this worker's."""
+    run = held_run(db, run_id, worker)
+    if run is None:
+        return False
+    _end(db, run, status, code, now)
+    return True
+
+
+def _end(db: Session, run: Run, status: str, code: str | None, now: datetime) -> None:
+    """Every run ends here, once. The caller holds it."""
+    if run.worker is None or (run.kind == "search" and run.fetch_started_at is None):
+        refund(db, run.id)
+    run.status, run.error_code, run.finished_at, run.lease_until = status, code, now, None
+    add_event(db, run.id, *_ending(code))
+
+
+def _ending(code: str | None) -> tuple[str, dict[str, str]]:
+    return ("run_finished", {}) if code is None else ("run_failed", {"code": code})
+
+
+def add_event(db: Session, run_id: UUID, type: str, payload: dict[str, Any]) -> None:
+    """Add the next event of a run. The caller holds the run, so numbers follow on."""
+    last = db.scalar(select(func.max(RunEvent.seq)).where(RunEvent.run_id == run_id)) or 0
+    db.add(RunEvent(run_id=run_id, seq=last + 1, type=type, payload=payload))
+    db.flush()
+
+
+# --- Following and cancelling ---------------------------------------------
+
+
+def run_of(db: Session, user_id: UUID, run_id: UUID, *, hold: bool = False) -> Run:
+    query = select(Run).where(Run.id == run_id, Run.user_id == user_id)
+    run = db.scalar(query.with_for_update() if hold else query)
+    if run is None:
+        raise NotFound
+    return run
+
+
+def events_after(db: Session, run_id: UUID, after: int) -> tuple[list[tuple[int | None, str, dict]], bool]:
+    """Events newer than ``after`` as (number, type, payload), and whether that is all there will be."""
+    # How it stands first: an end recorded between the two reads is then among the events.
+    found = db.execute(select(Run.status, Run.error_code).where(Run.id == run_id)).one_or_none()
+    rows = db.execute(
+        select(RunEvent.seq, RunEvent.type, RunEvent.payload)
+        .where(RunEvent.run_id == run_id, RunEvent.seq > after)
+        .order_by(RunEvent.seq)
+    )
+    events = [tuple(row) for row in rows]
+    if events and events[-1][1] in ENDINGS:
+        return events, True
+    if found is None:  # deleted
+        return events, True
+    if found.status in ACTIVE:
+        return events, False
+    # Over, but the last event was already sent or has been cleaned up. Say how it ended.
+    return [*events, (None, *_ending(found.error_code))], True
+
+
+def request_cancel(db: Session, user_id: UUID, run_id: UUID, now: datetime) -> None:
+    """End a queued run. Ask the worker to stop a running one. Leave a finished one alone."""
+    run = run_of(db, user_id, run_id, hold=True)
+    if run.status == "queued":
+        _end(db, run, "cancelled", "cancelled", now)
+    elif run.status == "running":
+        run.cancel_requested = True

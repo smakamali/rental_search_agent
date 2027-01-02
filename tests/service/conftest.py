@@ -116,3 +116,11 @@ def client_for(app, settings, invite):
         return client
 
     return sign_in
+
+
+@pytest.fixture
+def ann(client_for, sessions):
+    """Someone at their screen, with one empty search open."""
+    from tests.service.person import Person
+
+    return Person(client_for("a@x.com"), sessions)

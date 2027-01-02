@@ -88,7 +88,7 @@ def _parse_optional_float(value: Any, *, field: str | None = None) -> Optional[f
         return float(s)
     except ValueError:
         if field is not None:
-            logger.warning("Failed to parse %s as float: %r", field, value)
+            logger.warning("Failed to parse %s as float", field)
         return None
 
 
@@ -112,7 +112,7 @@ def _parse_optional_bool(value: Any, *, field: str | None = None) -> Optional[bo
     if s in ("0", "false", "no", "n", "off"):
         return False
     if field is not None:
-        logger.warning("Failed to parse %s as bool: %r", field, value)
+        logger.warning("Failed to parse %s as bool", field)
     return None
 
 
@@ -126,7 +126,7 @@ def _parse_listing_type(value: Any, *, field: str | None = None) -> Optional[str
     if s in ("for_sale", "sale", "buy"):
         return "for_sale"
     if field is not None:
-        logger.warning("Failed to parse %s as listing_type: %r", field, value)
+        logger.warning("Failed to parse %s as listing_type", field)
     return None
 
 

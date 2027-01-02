@@ -15,7 +15,10 @@ MIGRATIONS = Path(__file__).with_name("migrations")
 
 
 def make_engine(settings: ServiceSettings) -> Engine:
-    return create_engine(settings.database_url, pool_size=10, max_overflow=0, pool_pre_ping=True)
+    # Errors name the statement but not its values, which can be someone's address.
+    return create_engine(
+        settings.database_url, pool_size=10, max_overflow=0, pool_pre_ping=True, hide_parameters=True
+    )
 
 
 def make_sessions(engine: Engine) -> sessionmaker[Session]:

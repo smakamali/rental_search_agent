@@ -1,0 +1,68 @@
+"""Plain warnings for people, in place of what the providers said."""
+
+from __future__ import annotations
+
+import json
+
+from rental_search_agent.geocoding import NEAREST_TRANSIT_LOCATION
+from rental_search_agent.workflows.state import SearchState
+
+UNRANKED = "These homes are not ranked yet. Choose Update ranking."
+NO_TRIPS = "We could not work out trip times, so they were not used in this ranking."
+NO_SCORES = "We could not score these homes, so they are in the order the source gave them."
+OTHER = "Part of this search did not work, so some of what you asked for may be missing."
+
+
+def people_warnings(state: SearchState) -> list[str]:
+    """What someone should know about these homes, each thing once."""
+    return list(dict.fromkeys([*missed_cities(state), *map(_plain, state.warnings), *_places_not_found(state)]))
+
+
+def _plain(warning: str) -> str:
+    # The steps that say which they are. Everything else comes from the trips step,
+    # which passes on whatever its provider said.
+    if warning.startswith(("Could not score", "Preference scoring")):
+        return NO_SCORES
+    if warning.startswith("Could not apply"):
+        return OTHER
+    return NO_TRIPS
+
+
+def missed_cities(state: SearchState) -> list[str]:
+    payload = _newest_search(state.messages)
+    missed = [_city(f.get("location")) for f in payload.get("failed_locations") or []]
+    if not missed:
+        return []
+    shown = [_city(place) for place in payload.get("searched_locations") or []]
+    rest = f"the other {len(shown)} cities" if len(shown) > 3 else f"{_join(shown)} only"
+    return [f"{_join(missed)} could not be searched. Showing {rest}."]
+
+
+def _newest_search(messages: list[dict]) -> dict:
+    """The answer to the last search made from the form."""
+    for message in reversed(messages):
+        if str(message.get("tool_call_id") or "").startswith("search-"):
+            return json.loads(message.get("content") or "{}")
+    return {}
+
+
+def _city(place: str | None) -> str:
+    return str(place or "").split(",")[0].strip()
+
+
+def _join(names: list[str]) -> str:
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def _places_not_found(state: SearchState) -> list[str]:
+    """Places that no home could be measured to, which usually means the place was not found."""
+    on_map = [h for h in state.display_list if h.get("latitude") is not None and h.get("longitude") is not None]
+    trips = [(key, trip) for home in on_map for key, trip in (home.get("proximity") or {}).items()]
+    reached = {key for key, trip in trips if trip and trip.get("duration_min") is not None}
+    missing = dict.fromkeys(key.rpartition("|")[0] for key, _ in trips if key not in reached)
+    return [
+        "We could not work out trips to the nearest transit station."
+        if place.lower() == NEAREST_TRANSIT_LOCATION
+        else f"We could not work out trips to {place}. Check the spelling or add the city."
+        for place in missing
+    ]

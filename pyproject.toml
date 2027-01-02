@@ -46,6 +46,7 @@ rental-search-mcp = "rental_search_agent.server:main"
 rental-search-client = "rental_search_agent.client:main"
 rental-search-ui = "rental_search_agent.streamlit_app:run_ui"
 rental-search-admin = "rental_search_agent.admin:main"
+rental-search-worker = "rental_search_agent.worker.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

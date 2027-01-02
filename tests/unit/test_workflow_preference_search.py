@@ -10,6 +10,7 @@ import pytest
 from rental_search_agent.adapter import SearchBackendError
 from rental_search_agent.auth_principal import Principal
 from rental_search_agent.capability_policy import CapabilityPolicy
+from rental_search_agent.logging_config import get_run_id, set_run_id
 from rental_search_agent.models import RentalSearchResponse
 from rental_search_agent.search_progress import PHASE_END, STAGE_PREPARE
 from rental_search_agent.search_regions import format_search_locations
@@ -211,3 +212,29 @@ def test_searching_while_a_question_waits_keeps_the_conversation_valid(asked):
     )
     assert reranked.last_filters()["location"] == "Vancouver"
     assert len(SearchState(messages=reranked.messages).raw_listings()) == 2
+
+
+def test_a_run_id_given_by_the_caller_is_kept():
+    seen = []
+
+    def search(_filters):
+        seen.append(get_run_id())
+        return found()
+
+    set_run_id("run-from-the-queue")
+    with patch(MODULE + "search", side_effect=search):
+        first = run()
+        run(first.state, previous=PREFS)
+    assert seen == [get_run_id()] == ["run-from-the-queue"]
+
+
+def test_a_run_id_of_its_own_is_cleared():
+    seen = []
+
+    def search(_filters):
+        seen.append(get_run_id())
+        return found()
+
+    with patch(MODULE + "search", side_effect=search):
+        run()
+    assert seen[0] and get_run_id() is None
