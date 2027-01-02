@@ -26,7 +26,9 @@ class NotFound(Exception):
 
 
 def active_run(db: Session, search_id: UUID) -> Run | None:
-    return db.scalar(select(Run).where(Run.search_id == search_id, Run.status.in_(ACTIVE)))
+    """The run that is changing this search. Writing a summary changes nothing."""
+    changing = Run.search_id == search_id, Run.status.in_(ACTIVE), Run.kind != "summary"
+    return db.scalar(select(Run).where(*changing))
 
 
 def asked_for(db: Session, search: Search) -> dict | None:

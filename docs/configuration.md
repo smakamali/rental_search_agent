@@ -67,7 +67,10 @@ For `rental_search_agent.api`, `rental-search-worker` and `rental-search-admin`.
 | `SIGNUP_MODE` | `invite` (default). `public` is refused until the listing source is licensed for public display |
 | `LIMIT_CITY_SEARCHES_USER`, `LIMIT_CITY_SEARCHES_APP` | City searches a day for one person (`30`) and for everyone (`300`). A 5-city search uses 5 |
 | `LIMIT_RANKINGS_USER`, `LIMIT_RANKINGS_APP` | Ranking updates a day (`100` and `1000`) |
-| `WORKER_THREADS` | Searches at once (default `2`). Each can use `APIFY_MAX_CONCURRENT` runs, so keep the product within your Apify plan |
+| `LIMIT_CHAT_MESSAGES_USER`, `LIMIT_CHAT_MESSAGES_APP` | Messages to the assistant a day (`100` and `1000`). A search it makes also counts as city searches |
+| `LIMIT_SUMMARIES_USER`, `LIMIT_SUMMARIES_APP` | AI summaries of a home a day (`30` and `300`) |
+| `LIMIT_ROUTES_USER`, `LIMIT_ROUTES_APP` | Trips drawn on the map a day (`100` and `1000`). Each is a Google request |
+| `WORKER_THREADS` | Searches and chat replies at once (default `4`). Each can use `APIFY_MAX_CONCURRENT` runs, so keep the product within your Apify plan |
 
 **Set spending limits at Apify, your language model provider and Google too.** The limits here count uses, not dollars, and one use can cost more than another. A day starts at midnight in Vancouver.
 
