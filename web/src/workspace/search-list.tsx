@@ -1,18 +1,21 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useSearchClient } from "@/api/client";
+import { ServiceError } from "@/api/request";
 import type { SearchSummary } from "@/api/types";
+import { ME } from "@/app/queries";
 import { Button } from "@/components/ui/button";
 import { summarize } from "@/lib/draft";
 import { dateLabel, homesLabel } from "@/lib/format";
 
 export function NewSearch() {
   const client = useSearchClient();
+  const queries = useQueryClient();
   const router = useRouter();
   const busy = useRef(false);
   const [failed, setFailed] = useState(false);
@@ -29,6 +32,8 @@ export function NewSearch() {
       console.error(error);
       busy.current = false;
       setFailed(true);
+      // Signed out meanwhile. The gate takes it from there.
+      if (error instanceof ServiceError && error.noAccess) void queries.invalidateQueries({ queryKey: ME });
     }
   }
 

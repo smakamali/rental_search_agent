@@ -141,6 +141,7 @@ def test_google_gets_our_own_callback_address(google_app):
     assert sent["redirect_uri"] == ["http://localhost:3100" + CALLBACK]
     assert sent["code_challenge_method"] == ["S256"]
     assert {"state", "nonce"} <= set(sent)
+    assert sent["prompt"] == ["select_account"]  # or someone in the wrong account could never leave it
 
 
 def test_without_a_google_client_sign_in_is_unavailable(app):

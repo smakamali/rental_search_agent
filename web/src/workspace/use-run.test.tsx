@@ -29,7 +29,7 @@ function script() {
   };
 }
 
-function setUp(view: SearchView) {
+function setUp(view: SearchView, current = true) {
   const run = script();
   const client = {
     run: vi.fn((_view, _criteria, _action, signal?: AbortSignal) => run.events(signal)),
@@ -43,7 +43,7 @@ function setUp(view: SearchView) {
       <SearchClientContext value={client as unknown as SearchClient}>{children}</SearchClientContext>
     </QueryClientProvider>
   );
-  const hook = renderHook(({ view, current }) => useRun(view, current), { wrapper, initialProps: { view, current: true } });
+  const hook = renderHook(({ view, current }) => useRun(view, current), { wrapper, initialProps: { view, current } });
   return { run, client, queries, ...hook, shown: () => queries.getQueryData<SearchView | null>(["search", view.id]) };
 }
 
@@ -162,4 +162,12 @@ test("looking again without an answer keeps the message", async () => {
   await act(async () => void window.dispatchEvent(new Event("online")));
   await waitFor(() => expect(look).toHaveBeenCalled());
   expect(result.current.failure?.code).toBe("connection_lost");
+});
+
+test("a remembered copy of a run that has ended shows no progress", async () => {
+  const { client, result, rerender } = setUp(aView({ active_run: { id: "r1", action: "search" } }), false);
+  expect(result.current.stage).toBeNull(); // and the form can be used, should the fresh copy never come
+  rerender({ view: aView({ version: 9 }), current: true });
+  expect(result.current.stage).toBeNull();
+  expect(client.follow).not.toHaveBeenCalled();
 });

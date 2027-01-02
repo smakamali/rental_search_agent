@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -1655,7 +1656,7 @@ def _load_env_file(path: Path) -> None:
                 key, _, value = line.partition("=")
                 key = key.strip()
                 if key and key not in os.environ:
-                    os.environ[key] = value.strip()
+                    os.environ[key] = re.sub(r"\s#.*", "", value).strip()  # without a comment after it
     # After env load so LOG_LEVEL / LOG_FILE from .env are visible.
     configure_logging(project_root=project_root)
 

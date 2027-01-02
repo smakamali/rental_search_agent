@@ -31,7 +31,7 @@ from rental_search_agent.search_progress import (
 )
 from rental_search_agent.service_settings import ServiceSettings
 from rental_search_agent.session_runtime import clear_runtime, set_runtime
-from rental_search_agent.worker.messages import UNRANKED, missed_cities, people_warnings
+from rental_search_agent.worker.messages import UNRANKED, missed_cities, people_warnings, step_failed
 from rental_search_agent.workflows.preference_search import run_preference_search
 from rental_search_agent.workflows.state import SearchState
 
@@ -105,11 +105,13 @@ class _Execution:
             raise _Stop("source_unavailable")
         if outcome.status == "rejected":  # start_run checked these criteria, so this is our mistake
             raise RuntimeError("a planned run was rejected")
+        warnings = people_warnings(outcome.state, self.criteria.get("qualitative_preferences") or "")
+        needs = "ranking" if step_failed(warnings) and outcome.state.search_master else None
         with self.sessions.begin() as db:
             search = self._search(db)
             if not finish(db, self.run_id, self.worker, "succeeded", None, _now()):
                 raise _Stop(None)
-            self._save(search, outcome.state, needs=None, warnings=people_warnings(outcome.state), content_days=None)
+            self._save(search, outcome.state, needs=needs, warnings=warnings, content_days=None)
 
     @contextmanager
     def _ours(self) -> Iterator[tuple[Session, Run]]:

@@ -557,7 +557,7 @@ def apply_search_preferences(
                     applied = True
                     score_ok = True
                 except Exception as e:
-                    logger.warning("Scoring step failed: %s", e, exc_info=True)
+                    logger.warning("Scoring step failed: %s", describe_error(e))
                     warnings.append(f"Could not score listings: {e}")
                     skipped.append("score")
                 _emit(progress, STAGE_SCORE, PHASE_END, score_ok, listing_count=len(current))

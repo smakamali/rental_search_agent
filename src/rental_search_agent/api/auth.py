@@ -29,6 +29,8 @@ def google_client(settings: ServiceSettings):
         client_id=settings.google_client_id,
         client_secret=settings.google_client_secret,
         server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+        # Or Google signs the same account straight back in, and nobody could change to another.
+        authorize_params={"prompt": "select_account"},
         client_kwargs={"scope": "openid email profile", "code_challenge_method": "S256"},
     )
 

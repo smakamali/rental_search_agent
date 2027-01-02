@@ -191,7 +191,5 @@ class TestMatchScoringLogging:
             "n_texts=" in r.getMessage() and "Semantic component embedding failed" in r.getMessage()
             for r in caplog.records
         )
-        assert any(
-            r.exc_info is not None and "Semantic component embedding failed" in r.getMessage()
-            for r in caplog.records
-        )
+        # The provider's own message can repeat what was sent to it.
+        assert "RuntimeError" in caplog.text and "embed down" not in caplog.text

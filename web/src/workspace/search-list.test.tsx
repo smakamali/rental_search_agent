@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { SearchClient } from "@/api/client";
 import type { SearchSummary } from "@/api/types";
-import { renderWithService } from "@/testing/service";
+import { ServiceError } from "@/api/request";
+import { ME } from "@/app/queries";
+import { ann, renderWithService } from "@/testing/service";
 import { aView } from "@/testing/view";
 import { NewSearch, SearchList } from "./search-list";
 
@@ -74,4 +76,11 @@ test("a new search that could not be made can be tried again", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("We could not start a new search. Try again.");
   await userEvent.click(screen.getByRole("button", { name: "New search" }));
   await waitFor(() => expect(push).toHaveBeenCalledWith("/search/s9"));
+});
+
+test.each([401, 403])("a new search refused with %i has the app check who is signed in", async (status) => {
+  const { queries } = renderWithService(<NewSearch />, { create: async () => Promise.reject(new ServiceError(status, { code: "signed_out" })) });
+  queries.setQueryData(ME, ann);
+  await userEvent.click(screen.getByRole("button", { name: "New search" }));
+  await waitFor(() => expect(queries.getQueryState(ME)?.isInvalidated).toBe(true));
 });

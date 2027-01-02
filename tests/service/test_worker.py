@@ -127,6 +127,24 @@ def test_a_place_that_cannot_be_found_is_named(go):
     assert done.view["warnings"] == ["We could not work out trips to Hogwarts. Check the spelling or add the city."]
 
 
+@pytest.mark.parametrize(
+    "broken, warning",
+    [
+        ("preference_apply.parse_proximity_preferences", "We could not work out trip times, so they were not used in this ranking."),
+        ("preference_apply.score_listings_by_preferences", "We could not score these homes, so they are in the order the source gave them."),
+        ("match_scoring.embed_texts", "We could not compare these homes with your own words, so they were not used in this ranking."),
+    ],
+)
+def test_a_step_that_failed_is_named_and_can_be_tried_again(go, source, broken, warning):
+    wanted = {"proximity_preferences": "40 min by transit to Waterfront Station", "qualitative_preferences": "balcony"}
+    with patch(f"rental_search_agent.{broken}", side_effect=RuntimeError("provider detail")):
+        done = go(**wanted)
+    assert (done.run.status, done.view["warnings"], done.view["needs"]) == ("succeeded", [warning], "ranking")
+    assert done.view["can_rerank"] is True
+    again = go("rerank", **wanted)
+    assert (again.view["warnings"], again.view["needs"], len(source.calls)) == ([], None, 1)
+
+
 def test_signed_in_runs_leave_the_local_preferences_alone(go, tmp_path, monkeypatch):
     monkeypatch.setenv("PREFS_DB_PATH", str(tmp_path / "preferences.db"))
     with patch("rental_search_agent.preference_store.default_preferences_file_path", return_value=tmp_path / "p.json"):

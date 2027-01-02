@@ -10,12 +10,23 @@ from rental_search_agent.workflows.state import SearchState
 UNRANKED = "These homes are not ranked yet. Choose Update ranking."
 NO_TRIPS = "We could not work out trip times, so they were not used in this ranking."
 NO_SCORES = "We could not score these homes, so they are in the order the source gave them."
+NO_COMPARISON = "We could not compare these homes with your own words, so they were not used in this ranking."
 OTHER = "Part of this search did not work, so some of what you asked for may be missing."
 
 
-def people_warnings(state: SearchState) -> list[str]:
-    """What someone should know about these homes, each thing once."""
-    return list(dict.fromkeys([*missed_cities(state), *map(_plain, state.warnings), *_places_not_found(state)]))
+def people_warnings(state: SearchState, wishes: str = "") -> list[str]:
+    """What someone should know about these homes, each thing once. ``wishes`` is what they asked for in words."""
+    steps = [_plain(warning) for warning in state.warnings]
+    # Scoring leaves the comparison out when it fails, and says so only in the log.
+    homes = state.display_list
+    if wishes.strip() and homes and NO_SCORES not in steps and all(h.get("semantic_score") is None for h in homes):
+        steps.append(NO_COMPARISON)
+    return list(dict.fromkeys([*missed_cities(state), *steps, *_places_not_found(state)]))
+
+
+def step_failed(warnings: list[str]) -> bool:
+    """Whether ranking again may do better, without any change to the search."""
+    return any(w in (NO_TRIPS, NO_SCORES, NO_COMPARISON, OTHER) for w in warnings)
 
 
 def _plain(warning: str) -> str:

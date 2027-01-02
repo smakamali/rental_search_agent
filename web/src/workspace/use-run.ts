@@ -30,7 +30,11 @@ export function useRun(view: SearchView, current: boolean) {
   const client = useSearchClient();
   const queries = useQueryClient();
   const going = useRef<AbortController | null>(null);
-  const [run, setRun] = useState<Run>({ ...IDLE, action: view.active_run?.action ?? "search", stage: view.active_run && firstStage(view.active_run.action) });
+  const [run, setRun] = useState<Run>({
+    ...IDLE,
+    action: view.active_run?.action ?? "search",
+    stage: current && view.active_run ? firstStage(view.active_run.action) : null,
+  });
 
   const watch = useCallback(
     async (action: Action, open: (signal: AbortSignal) => AsyncIterable<RunEvent>) => {
