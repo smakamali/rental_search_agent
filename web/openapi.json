@@ -572,6 +572,20 @@
         "title": "Me",
         "type": "object"
       },
+      "NewRun": {
+        "properties": {
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "NewRun",
+        "type": "object"
+      },
       "NewSearch": {
         "properties": {
           "id": {
@@ -685,6 +699,159 @@
           "search_location"
         ],
         "title": "RegionCity",
+        "type": "object"
+      },
+      "RequestedCriteria": {
+        "description": "The same, with bounds on what may be asked for.",
+        "properties": {
+          "budget_max": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Max"
+          },
+          "cities": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 25,
+            "title": "Cities",
+            "type": "array"
+          },
+          "listing_type": {
+            "enum": [
+              "for_rent",
+              "for_sale"
+            ],
+            "title": "Listing Type",
+            "type": "string"
+          },
+          "max_bedrooms": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Bedrooms"
+          },
+          "min_bathrooms": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bathrooms"
+          },
+          "min_bedrooms": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bedrooms"
+          },
+          "min_sqft": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Sqft"
+          },
+          "preferred_directions": {
+            "items": {
+              "maxLength": 20,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Preferred Directions",
+            "type": "array"
+          },
+          "proximity_preferences": {
+            "maxLength": 500,
+            "title": "Proximity Preferences",
+            "type": "string"
+          },
+          "qualitative_preferences": {
+            "maxLength": 500,
+            "title": "Qualitative Preferences",
+            "type": "string"
+          },
+          "require_den": {
+            "title": "Require Den",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listing_type",
+          "cities",
+          "budget_max",
+          "min_bedrooms",
+          "max_bedrooms",
+          "min_bathrooms",
+          "min_sqft",
+          "require_den",
+          "proximity_preferences",
+          "preferred_directions",
+          "qualitative_preferences"
+        ],
+        "title": "RequestedCriteria",
+        "type": "object"
+      },
+      "RunRequest": {
+        "properties": {
+          "action": {
+            "description": "What the button said. Refused when it needs the other.",
+            "enum": [
+              "search",
+              "rerank"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "base_version": {
+            "description": "The version of the search that the browser was showing.",
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "criteria": {
+            "$ref": "#/components/schemas/RequestedCriteria"
+          }
+        },
+        "required": [
+          "action",
+          "criteria",
+          "base_version"
+        ],
+        "title": "RunRequest",
         "type": "object"
       },
       "ScoreBreakdown": {
@@ -1216,6 +1383,67 @@
           }
         },
         "summary": "Get Search"
+      }
+    },
+    "/api/searches/{search_id}/runs": {
+      "post": {
+        "description": "Queue a search or a new ranking. The worker does it; this only answers.",
+        "operationId": "run_search_api_searches__search_id__runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A problem"
+          }
+        },
+        "summary": "Run Search"
       }
     }
   }

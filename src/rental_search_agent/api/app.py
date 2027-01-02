@@ -18,6 +18,8 @@ from rental_search_agent.api.deps import Db, ProblemError, Settings
 from rental_search_agent.api.schemas import Health, Problem
 from rental_search_agent.backends import get_search_backend
 from rental_search_agent.db.engine import make_engine, make_sessions
+from rental_search_agent.db.limits import LimitReached
+from rental_search_agent.db.runs import Busy, NotReady, Paused, Stale
 from rental_search_agent.db.searches import NotFound
 from rental_search_agent.service_settings import ServiceSettings, check_startup
 
@@ -51,6 +53,14 @@ def create_app(settings: ServiceSettings, engine: Engine | None = None) -> FastA
 
     app.add_exception_handler(ProblemError, _problem)
     app.add_exception_handler(NotFound, lambda _r, _e: _answer(404, "not_found"))
+    app.add_exception_handler(Stale, lambda _r, _e: _answer(409, "stale"))
+    app.add_exception_handler(Busy, lambda _r, e: _answer(409, "busy", run_id=str(e.run_id)))
+    app.add_exception_handler(NotReady, lambda _r, _e: _answer(422, "not_ready"))
+    app.add_exception_handler(Paused, lambda _r, _e: _answer(503, "paused"))
+    app.add_exception_handler(
+        LimitReached,
+        lambda _r, e: _answer(429, "limit_reached", scope=e.scope, needed=e.needed, left=e.left),
+    )
     app.add_exception_handler(RequestValidationError, lambda _r, _e: _answer(422, "invalid"))
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(Exception, _unexpected)

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+from rental_search_agent.db.state_codec import clean_json
+from rental_search_agent.models import MAX_SEARCH_LOCATION_CHARS, MAX_SEARCH_LOCATIONS
 
 
 class Problem(BaseModel):
@@ -56,6 +59,37 @@ class Criteria(BaseModel):
     proximity_preferences: str
     preferred_directions: list[str]
     qualitative_preferences: str
+
+
+_Text = Annotated[str, AfterValidator(clean_json)]
+_City = Annotated[_Text, Field(max_length=MAX_SEARCH_LOCATION_CHARS, pattern=r"^[^;]*[^;\s][^;]*$")]
+_Wish = Annotated[_Text, Field(max_length=500)]  # longer costs more to read
+_Money = Annotated[float, Field(ge=0, le=1e9, allow_inf_nan=False)]
+_Rooms = Annotated[int, Field(ge=0, le=100)]
+
+
+class RequestedCriteria(Criteria):
+    """The same, with bounds on what may be asked for."""
+
+    cities: list[_City] = Field(max_length=MAX_SEARCH_LOCATIONS)
+    budget_max: _Money | None
+    min_bedrooms: _Rooms | None
+    max_bedrooms: _Rooms | None
+    min_bathrooms: Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)] | None
+    min_sqft: _Money | None
+    proximity_preferences: _Wish
+    preferred_directions: list[Annotated[_Text, Field(max_length=20)]] = Field(max_length=8)
+    qualitative_preferences: _Wish
+
+
+class RunRequest(BaseModel):
+    action: Literal["search", "rerank"] = Field(description="What the button said. Refused when it needs the other.")
+    criteria: RequestedCriteria
+    base_version: int = Field(description="The version of the search that the browser was showing.")
+
+
+class NewRun(BaseModel):
+    run_id: UUID
 
 
 class Trip(BaseModel):

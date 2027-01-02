@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Header, Response
 
 from rental_search_agent.api import views
-from rental_search_agent.api.deps import Db, Invited
-from rental_search_agent.api.schemas import NewSearch, Region, SearchSummary, SearchView
+from rental_search_agent.api.deps import Db, Invited, Settings
+from rental_search_agent.api.schemas import NewRun, NewSearch, Region, RunRequest, SearchSummary, SearchView
 from rental_search_agent.db import searches as store
+from rental_search_agent.db.runs import start_run
 
 router = APIRouter(prefix="/api")
 
@@ -41,6 +43,31 @@ def get_search(search_id: str, user: Invited, db: Db) -> SearchView:
     view = views.search_view(search, store.active_run(db, search.id))
     db.commit()
     return view
+
+
+@router.post("/searches/{search_id}/runs", status_code=202)
+def run_search(
+    search_id: str,
+    body: RunRequest,
+    idempotency_key: Annotated[str, Header(min_length=1, max_length=100)],
+    user: Invited,
+    db: Db,
+    settings: Settings,
+) -> NewRun:
+    """Queue a search or a new ranking. The worker does it; this only answers."""
+    run = start_run(
+        db,
+        settings=settings,
+        user_id=user.id,
+        search_id=parse_id(search_id),
+        key=idempotency_key,
+        action=body.action,
+        criteria=body.criteria,
+        base_version=body.base_version,
+        now=datetime.now(timezone.utc),
+    )
+    db.commit()
+    return NewRun(run_id=run.id)
 
 
 @router.get("/regions")
