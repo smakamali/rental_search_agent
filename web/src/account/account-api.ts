@@ -36,15 +36,17 @@ export function useLocalSignIn() {
 }
 
 /** Leaves nothing behind for the next person on this computer. */
-export function useSignOut() {
+export function useLeave() {
   const queries = useQueryClient();
-  return useMutation({
-    mutationFn: () => request("/api/auth/sign-out", { method: "POST" }),
-    onSuccess: () => {
-      queries.clear();
-      // A full load, because Next keeps pages that are out of sight.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/");
-    },
-  });
+  return () => {
+    queries.clear();
+    // A full load, because Next keeps pages that are out of sight.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/");
+  };
+}
+
+export function useSignOut() {
+  const leave = useLeave();
+  return useMutation({ mutationFn: () => request("/api/auth/sign-out", { method: "POST" }), onSuccess: leave });
 }

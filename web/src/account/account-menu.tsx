@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleUserIcon } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMe, useSignOut } from "./account-api";
@@ -21,6 +22,9 @@ export function AccountMenu() {
           <span className="block text-small text-soft">Signed in as</span>
           {me.email}
         </p>
+        <Button asChild look="plain">
+          <Link href="/account">Your account</Link>
+        </Button>
         <Button look="plain" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
           Sign out
         </Button>

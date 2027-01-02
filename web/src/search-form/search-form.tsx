@@ -15,6 +15,7 @@ import { CityPicker } from "./city-picker";
 import { Disclosure } from "./disclosure";
 import { moreCount, MoreFields } from "./more-fields";
 import { NumberField } from "./number-field";
+import { SaveDefaults } from "./save-defaults";
 
 const BEDROOMS = [0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: bedroomsLabel(n) }));
 
@@ -118,6 +119,9 @@ function Fields({ draft, onDraft, view, running, onRun, stacked = false }: Searc
         />
         <Disclosure label="More" summary={moreCount(criteria) ? `${moreCount(criteria)} set` : undefined} inline={stacked} ref={more} className="w-160">
           <MoreFields criteria={criteria} onEdit={edit} maxBedroomsRef={mostBedrooms} minSizeRef={leastSize} />
+          <div className="mt-4">
+            <SaveDefaults criteria={criteria} view={view} />
+          </div>
         </Disclosure>
       </div>
       <div className={cn(stacked ? "grid gap-2 border-t p-4 empty:hidden" : "contents")}>

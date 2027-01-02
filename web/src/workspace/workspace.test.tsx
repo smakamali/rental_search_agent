@@ -8,15 +8,15 @@ import { ann, stubService } from "@/testing/service";
 import { aView } from "@/testing/view";
 import { Workspace } from "./workspace";
 
-vi.mock("next/navigation", () => ({ useParams: () => ({}), useRouter: () => ({}) }));
+vi.mock("next/navigation", () => ({ useParams: () => ({}), useRouter: () => ({ push: () => {}, replace: () => {} }) }));
 vi.mock("@/lib/use-is-laptop", () => ({ useIsLaptop: () => true }));
 
 const empty = aView({ homes: null, can_rerank: false });
 const get = vi.fn<SearchClient["get"]>();
 
-function open() {
+function open(more: Partial<SearchClient> = {}) {
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const client = { get, regions: async () => [] } as Partial<SearchClient> as SearchClient;
+  const client = { get, regions: async () => [], account: null, exportUrl: () => null, ...more } as Partial<SearchClient> as SearchClient;
   render(
     <QueryClientProvider client={queries}>
       <SearchClientContext value={client}>
@@ -28,6 +28,7 @@ function open() {
 }
 
 beforeEach(() => {
+  document.cookie = "hs_view=; path=/; max-age=0";
   stubService({ "GET /api/me": [200, ann] });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -100,4 +101,54 @@ test("a waiting question and what the assistant narrowed are told without openin
   open();
   expect(await screen.findByRole("button", { name: "Assistant has a question" })).toBeVisible();
   expect(screen.getByText("Narrowed by the assistant: townhouses only, At least $1,000.")).toBeVisible();
+});
+
+// --- Defaults -------------------------------------------------------------
+
+const blank = { ...empty.criteria, cities: [], budget_max: null, min_bedrooms: null };
+const defaults = { ...empty.criteria, budget_max: 2100 };
+
+test("a new search starts from the defaults, and Buy brings its own budget", async () => {
+  get.mockResolvedValue({ ...empty, criteria: blank, searched_at: null, defaults, budgets: { for_rent: 2100, for_sale: 800000 } });
+  open();
+  expect(await budget()).toHaveValue("2,100");
+  expect(screen.getByText("Your defaults are filled in.")).toBeVisible();
+  await userEvent.click(screen.getByRole("radio", { name: "Buy" }));
+  expect(screen.getByRole("textbox", { name: /^Price up to/ })).toHaveValue("800,000");
+});
+
+test("a search that was run keeps what it was run with", async () => {
+  get.mockResolvedValue(aView({ defaults, budgets: { for_rent: 2100, for_sale: null } }));
+  open();
+  expect(await budget()).toHaveValue("2,900");
+});
+
+test("the form can be saved as the defaults, once", async () => {
+  get.mockResolvedValue(aView());
+  const saveDefaults = vi.fn().mockResolvedValue(undefined);
+  open({ account: { saveDefaults, rememberLook: vi.fn() } });
+  await userEvent.click(await screen.findByRole("button", { name: /^More \d/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Save as my defaults" }));
+  expect(saveDefaults).toHaveBeenCalledWith(empty.criteria);
+  expect(await screen.findByText("New searches start with this.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Save as my defaults" })).toBeNull();
+});
+
+test("the chosen view is remembered for other devices too", async () => {
+  get.mockResolvedValue(aView());
+  const rememberLook = vi.fn().mockResolvedValue(undefined);
+  open({ account: { saveDefaults: vi.fn(), rememberLook } });
+  await userEvent.click((await screen.findAllByRole("radio", { name: "Map" }))[0]);
+  expect(rememberLook).toHaveBeenCalledWith({ view: "map" });
+});
+
+test("searching again asks for new listings for what the form says", async () => {
+  get.mockResolvedValue(aView());
+  const run = vi.fn(async function* () {});
+  open({ run, exportUrl: () => null });
+  await userEvent.click(await screen.findByRole("button", { name: "Update or download" }));
+  await userEvent.click(screen.getByRole("button", { name: "Search again" }));
+  await waitFor(() => expect(run).toHaveBeenCalled());
+  const [, criteria, action, , fresh] = run.mock.calls[0] as unknown[];
+  expect([criteria, action, fresh]).toEqual([empty.criteria, "search", true]);
 });

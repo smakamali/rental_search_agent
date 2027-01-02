@@ -36,6 +36,8 @@ test.each([
   ["next=https://evil.example", "/search"],
   ["next=//evil.example", "/search"],
   ["next=/searching", "/search"],
+  ["next=/account", "/account"],
+  ["next=/accounts", "/search"],
 ])("someone signed in goes on: %s", async (query, to) => {
   address = query;
   routes["GET /api/me"] = [200, ann];

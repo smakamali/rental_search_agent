@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { SearchClient } from "@/api/client";
@@ -85,4 +85,12 @@ test.each([401, 403])("a new search refused with %i has the app check who is sig
   queries.setQueryData(ME, ann);
   await userEvent.click(screen.getByRole("button", { name: "New search" }));
   await waitFor(() => expect(queries.getQueryState(ME)?.isInvalidated).toBe(true));
+});
+
+test("saved searches come first, under the name they were given", async () => {
+  renderWithService(<SearchList />, { list: async () => [row({ id: "s7", title: "Near work", saved: true }), row()] });
+  const saved = within(await screen.findByRole("region", { name: "Saved searches" })).getAllByRole("link");
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toHaveAccessibleName(/^Near work Rent in Vancouver, .* 12 homes/);
+  expect(within(screen.getByRole("region", { name: "Recent searches" })).getAllByRole("link")).toHaveLength(1);
 });

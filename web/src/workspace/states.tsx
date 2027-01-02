@@ -31,9 +31,9 @@ export const SearchNotFound = () => (
   </main>
 );
 
-export const FirstUse = () => (
-  <Message title="Choose a city and the number of bedrooms to start.">
-    <p className="max-w-md text-soft">Add a budget, a trip to work or anything else that matters, and each home will be ranked by how well it fits.</p>
+export const FirstUse = ({ filled }: { filled: boolean }) => (
+  <Message title={filled ? "Your defaults are filled in." : "Choose a city and the number of bedrooms to start."}>
+    <p className="max-w-md text-soft">{filled && "Change what is different this time, then search. "}Add a budget, a trip to work or anything else that matters, and each home will be ranked by how well it fits.</p>
   </Message>
 );
 

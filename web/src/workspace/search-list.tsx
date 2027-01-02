@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchClient } from "@/api/client";
+import { SAMPLES } from "@/api/samples";
 import { ServiceError } from "@/api/request";
 import type { SearchSummary } from "@/api/types";
 import { ME } from "@/app/queries";
@@ -61,13 +62,13 @@ export function SearchList() {
   if (!data) {
     if (!isError || isFetching) {
       return (
-        <p role="status" className="mt-3 text-soft">
+        <p role="status" className="mt-10 text-soft">
           Loading your searches
         </p>
       );
     }
     return (
-      <div className="mt-3 grid justify-items-start gap-3">
+      <div className="mt-10 grid justify-items-start gap-3">
         <p>We could not load your searches.</p>
         <Button look="plain" onClick={() => void refetch()}>
           Try again
@@ -75,24 +76,46 @@ export function SearchList() {
       </div>
     );
   }
-  if (!data.length) return <p className="mt-3 text-soft">Your searches will appear here.</p>;
+  if (!data.length) return <p className="mt-10 text-soft">Your searches will appear here.</p>;
   return (
-    <ul className="mt-2 border-t">
-      {data.map((search) => (
-        <li key={search.id} className="border-b">
-          <Link href={`/search/${search.id}`} className="flex min-h-12 items-center justify-between gap-4 rounded-small px-2 py-2.5 hover:bg-hover">
-            <span className="min-w-0">
-              <span className="block font-medium">{search.title ?? (search.criteria.cities.length ? summarize(search.criteria) : "New search")}</span>{" "}
-              {!search.title && (
-                <span className="flex flex-wrap gap-x-4 text-small text-soft">
-                  {found(search) && <span>{found(search)}</span>} <span>{dateLabel(search.updated_at)}</span>
+    <>
+      <Searches title="Saved searches" searches={data.filter((search) => search.saved)} />
+      <Searches title="Recent searches" searches={data.filter((search) => !search.saved)} />
+    </>
+  );
+}
+
+function Searches({ title, searches }: { title: string; searches: SearchSummary[] }) {
+  const id = useId();
+  if (!searches.length) return null;
+  return (
+    <section aria-labelledby={id} className="mt-10">
+      <h2 id={id} className="text-lead">
+        {title}
+      </h2>
+      <ul className="mt-2 border-t">
+        {searches.map((search) => {
+          const about = search.criteria.cities.length ? summarize(search.criteria) : "New search";
+          return (
+            <li key={search.id} className="border-b">
+              <Link href={`/search/${search.id}`} className="flex min-h-12 items-center justify-between gap-4 rounded-small px-2 py-2.5 hover:bg-hover">
+                <span className="min-w-0">
+                  <span className="block font-medium break-words">{search.title ?? about}</span>{" "}
+                  {!SAMPLES && (
+                    <>
+                      {search.title && search.title !== about && <span className="block text-small text-soft">{about} </span>}
+                      <span className="flex flex-wrap gap-x-4 text-small text-soft">
+                        {found(search) && <span>{found(search)}</span>} <span>{dateLabel(search.updated_at)}</span>
+                      </span>
+                    </>
+                  )}
                 </span>
-              )}
-            </span>
-            <ChevronRightIcon className="size-4 shrink-0 text-soft" aria-hidden />
-          </Link>
-        </li>
-      ))}
-    </ul>
+                <ChevronRightIcon className="size-4 shrink-0 text-soft" aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

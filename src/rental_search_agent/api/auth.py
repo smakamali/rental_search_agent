@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api")
 dev_router = APIRouter(prefix="/api")
 
 CALLBACK = "/api/auth/google/callback"
-_OUR_PAGE = re.compile(r"/search(?:[/?][^\\\x00-\x20]*)?")
+_OUR_PAGE = re.compile(r"/(?:account|search(?:[/?][^\\\x00-\x20]*)?)")
 
 
 def google_client(settings: ServiceSettings):
