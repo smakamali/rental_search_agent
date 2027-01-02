@@ -25,6 +25,17 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0", "pytest-cov>=4.0"]
+web = [
+    "fastapi>=0.162,<1",
+    "uvicorn>=0.52",
+    "sse-starlette>=3.4",
+    "sqlalchemy>=2.0.50,<2.1",
+    "alembic>=1.20",
+    "psycopg[binary]>=3.3",
+    "itsdangerous>=2.2",
+    "httpx>=0.28",
+    "tzdata>=2026.1",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
